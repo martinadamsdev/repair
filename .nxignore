@@ -1,0 +1,39 @@
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+.bun
+tmp
+
+# Environment files
+.env
+.env.*
+.env.local
+.env.production
+.env.development
+
+# Logs
+*.log
+npm-debug.log*
+bun-debug.log*
+
+# Testing
+coverage
+.nyc_output
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Drizzle
+drizzle
+*.db
+*.db-journal

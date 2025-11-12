@@ -1,0 +1,55 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    // Type checking
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "strictFunctionTypes": true,
+    "strictBindCallApply": true,
+    "strictPropertyInitialization": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // Module resolution
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+
+    // Output
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // Base URL and path mapping for workspace libraries
+    "baseUrl": ".",
+    "paths": {
+      // Shared libraries
+      "@repair/shared-types": ["libs/shared/types/src/index.ts"],
+      "@repair/shared-utils": ["libs/shared/utils/src/index.ts"],
+      "@repair/shared-config": ["libs/shared/config/src/index.ts"],
+      "@repair/api-client": ["libs/shared/api-client/src/index.ts"],
+
+      // Infrastructure libraries
+      "@repair/infrastructure-bullmq": ["libs/infrastructure/bullmq/src/index.ts"],
+      "@repair/infrastructure-minio": ["libs/infrastructure/minio/src/index.ts"],
+      "@repair/infrastructure-redis": ["libs/infrastructure/redis/src/index.ts"]
+    },
+
+    // Additional options for Bun compatibility
+    "lib": ["ES2022"],
+    "types": ["bun-types"]
+  },
+  "exclude": ["node_modules", "tmp", "dist", ".bun"]
+}
