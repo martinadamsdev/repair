@@ -20,7 +20,10 @@ Please help me create a git commit following these requirements:
 
 1. **Analyze changes**: Review git status and git diff to understand all changes
 2. **Choose type**: Select from feat, fix, docs, style, refactor, perf, test, chore, ci, build, revert
-3. **Choose scope** (optional): auth, user, db, api, config, middleware, model, service, routes
+3. **Choose scope**: Based on NX Monorepo structure (see Module Recognition Rules)
+   - **Microservices**: `auth-service`, `user-service`, `order-service`, `payment-service`, `message-service`
+   - **Infrastructure**: `infra`, `nx`, `shared`, `gateway`, `minio`, `redis`, `bullmq`
+   - **Components**: `db`, `api`, `model`, `service`, `routes`, `middleware`
 4. **Write subject**: Concise description (≤50 chars), in English, no period at end
 5. **Write body** (if needed): Detailed explanation of changes
 6. **Write footer** (if needed): Breaking changes, issue references
@@ -37,10 +40,9 @@ Please help me create a git commit following these requirements:
 - ❌ `CLAUDE.md` - Configuration file, local only
 - ❌ `.claude/` - Claude working directory
 - ❌ `.mcp.json` - MCP configuration file
-- ❌ `docs/` - Documentation directory
-- ❌ `*.md` (EXCEPT `README.md`) - All Markdown files except README.md
-  - Examples of forbidden: `CHANGELOG.md`, `TODO.md`, `CONTRIBUTING.md`, etc.
-  - Only `README.md` is allowed to be committed
+- ❌ `.nx/cache/` - NX cache directory (build artifacts)
+- ❌ `dist/` - Build output directory
+- ❌ `node_modules/` - Dependencies (should be in .gitignore)
 
 ## Module-Based Commit Strategy
 
@@ -53,43 +55,76 @@ Please help me create a git commit following these requirements:
 - ✅ Clear history - Git log shows clear progression of work
 - ✅ Parallel development - Teams can work on different modules independently
 
-### Module Recognition Rules
+### Module Recognition Rules (NX Monorepo + Microservices)
 
 Use this table to identify which module/scope a file belongs to:
 
 | File Path Pattern | Module Scope | Description | Example |
 |------------------|--------------|-------------|---------|
-| `src/modules/auth/**` | `auth` | Authentication module | auth routes, Better Auth config |
-| `src/modules/user/**` | `user` | User management module | user CRUD, business logic |
-| `src/modules/*/index.ts` | module name | Module routes | Elysia plugin routes |
-| `src/modules/*/model.ts` | `model` | Data models & schemas | TypeBox schemas, types |
-| `src/modules/*/service.ts` | `service` | Business logic | database operations, services |
-| `src/database/index.ts` | `db` | Database connection | PostgreSQL pool, Drizzle |
-| `src/database/schema.ts` | `db` | Database schema | table definitions |
-| `src/index.ts` | `api` | Main application | Elysia app, OpenAPI config |
-| `drizzle.config.ts` | `config` | Drizzle configuration | ORM config |
-| `.env*` | `config` | Environment variables | secrets, database URL |
-| `tsconfig.json` | `config` | TypeScript config | TS configuration |
-| `package.json` | `build` | Dependencies | package management |
-| `docker-compose.yml` | `config` | Docker configuration | container setup |
-| `Makefile` | `build` | Build scripts | development commands |
-| `README.md` | `docs` | Project documentation | project README |
+| **NX Monorepo** | | | |
+| `nx.json` | `nx` | NX workspace config | monorepo configuration |
+| `workspace.json` | `nx` | NX workspace schema | workspace settings |
+| `.nxignore` | `nx` | NX ignore patterns | NX cache exclusions |
+| `tsconfig.base.json` | `nx` | Shared TypeScript config | base TS configuration |
+| **Microservices** | | | |
+| `apps/auth-service/**` | `auth-service` | Auth microservice | authentication API |
+| `apps/user-service/**` | `user-service` | User microservice | user management API |
+| `apps/order-service/**` | `order-service` | Order microservice | order processing API |
+| `apps/payment-service/**` | `payment-service` | Payment microservice | payment processing API |
+| `apps/message-service/**` | `message-service` | Message microservice | messaging/notifications |
+| `apps/*/project.json` | service name | NX project config | service-specific NX config |
+| `apps/*/Dockerfile` | service name | Service Docker image | containerization |
+| **Shared Libraries** | | | |
+| `libs/shared/**` | `shared` | Shared libraries | common utilities, types |
+| `libs/shared/db/**` | `shared/db` | Shared database | DB connection, schema |
+| `libs/shared/auth/**` | `shared/auth` | Shared auth utilities | auth helpers, middleware |
+| **Infrastructure** | | | |
+| `docker-compose.yml` | `infra` | Container orchestration | multi-container setup |
+| `docker-compose.*.yml` | `infra` | Env-specific compose | dev/prod configurations |
+| `traefik/**` | `infra` | Traefik config | API gateway, routing |
+| `nginx/**` | `infra` | Nginx config | reverse proxy, load balancer |
+| `k8s/**` | `infra` | Kubernetes manifests | K8s deployments |
+| `.github/**` | `ci` | GitHub Actions | CI/CD workflows |
+| **Services/Tools** | | | |
+| `minio/**` | `minio` | MinIO config | object storage |
+| `redis/**` | `redis` | Redis config | cache, sessions |
+| `bullmq/**` | `bullmq` | BullMQ config | job queues |
+| **Documentation** | | | |
+| `README.md` | `docs` | Main documentation | project README |
+| `docs/**` | `docs` | Documentation files | guides, architecture |
+| **Build & Config** | | | |
+| `package.json` | `build` | Root dependencies | monorepo packages |
+| `bun.lockb` | `build` | Lock file | dependency versions |
+| `.eslintrc.json` | `build` | ESLint config | code linting |
 
-### Commit Order Priority
+### Commit Order Priority (NX Monorepo)
 
 When creating multiple commits, follow this order:
-1. **config** - Configuration changes (affects other modules)
-2. **db** - Database schema changes (dependencies for models)
-3. **model** - Data models and TypeBox schemas (dependencies for services)
-4. **service** - Business logic and database operations
-5. **routes** - API routes (depends on services)
-6. **auth**, **user**, etc. - Feature modules (complete module changes)
-7. **api** - Main application changes (usually last)
+1. **nx** - NX workspace configuration (affects all projects)
+2. **build** - Build tools and root dependencies (package.json, bun.lockb)
+3. **infra** - Infrastructure configuration (docker-compose, traefik, k8s)
+4. **shared** - Shared libraries (dependencies for services)
+   - `shared/types` - Type definitions first
+   - `shared/utils` - Utilities and helpers
+   - `shared/config` - Configuration management
+   - `shared/api-client` - HTTP clients
+5. **Infrastructure Services** (support services)
+   - `minio` - Object storage
+   - `redis` - Cache and sessions
+   - `bullmq` - Task queues
+6. **Microservices** (business services, in dependency order)
+   - `auth-service` - Authentication (required by others)
+   - `user-service` - User management (required by others)
+   - `order-service` - Order processing
+   - `payment-service` - Payment processing
+   - `message-service` - Notifications and messaging
+7. **ci** - CI/CD workflows and automation
+8. **docs** - Documentation updates (usually last)
 
-## Example Commits
+## Example Commits (NX Monorepo + Microservices)
 
 ```
-feat(auth): add email/password authentication
+feat(auth-service): add email/password authentication
 
 Implement email/password authentication using Better Auth
 with JWT and cookie-based sessions. Add signup and signin routes.
@@ -98,77 +133,143 @@ Closes #123
 ```
 
 ```
-fix(db): fix database connection pool leak
+fix(shared): fix database connection pool leak in shared DB library
 
 Connection was not properly released in error cases, causing pool exhaustion.
 Added try-finally blocks to ensure proper connection cleanup.
+Affects: auth-service, user-service
 ```
 
 ```
-refactor(user): optimize user query with Drizzle relations
+feat(nx): add caching configuration for build and test targets
+
+Enable NX caching for build, test, and lint operations to improve
+CI/CD performance. Configured with 3 parallel executors.
 ```
 
-### Module-Based Commit Examples
+```
+chore(infra): update Traefik configuration for service discovery
 
-**Scenario: Multiple modules changed in one development session**
+Add health check endpoints and circuit breaker configuration
+for all microservices. Enable automatic service discovery.
+```
+
+```
+refactor(order-service): migrate to shared BullMQ queue library
+
+Replace custom queue implementation with @repair/infrastructure-bullmq
+for better consistency across services.
+```
+
+### Module-Based Commit Examples (NX Monorepo)
+
+**Scenario 1: Adding a new shared library used by multiple services**
 
 Changes made:
-- `src/modules/user/model.ts` - Added User TypeBox schema
-- `src/modules/user/service.ts` - User business logic and DB operations
-- `src/modules/user/index.ts` - User API routes
-- `src/database/schema.ts` - User table definition
+- `libs/shared/validation/src/index.ts` - Email validation utilities
+- `apps/auth-service/src/modules/auth/service.ts` - Use shared validation
+- `apps/user-service/src/modules/user/service.ts` - Use shared validation
+- `tsconfig.base.json` - Add path mapping for @repair/shared-validation
+- `docs/micro/shared-libraries.md` - Documentation update
+
+Commits to create (in order):
+
+```bash
+# Commit 1: NX config first (path mappings)
+git add tsconfig.base.json
+git commit -m "chore(nx): add path mapping for shared validation library"
+
+# Commit 2: Shared library implementation
+git add libs/shared/validation/
+git commit -m "feat(shared): add email and phone validation utilities"
+
+# Commit 3: Auth Service adoption
+git add apps/auth-service/src/modules/auth/service.ts
+git commit -m "refactor(auth-service): migrate to shared validation library"
+
+# Commit 4: User Service adoption
+git add apps/user-service/src/modules/user/service.ts
+git commit -m "refactor(user-service): migrate to shared validation library"
+
+# Commit 5: Documentation update
+git add docs/micro/shared-libraries.md
+git commit -m "docs(shared): document validation library usage"
+```
+
+**Result**: 5 clean, focused commits that show the progression: config → library → consumers → docs.
+
+**Scenario 2: Implementing a new microservice feature**
+
+Changes made:
+- `apps/order-service/src/modules/cart/model.ts` - Cart TypeBox schemas
+- `apps/order-service/src/modules/cart/service.ts` - Cart business logic
+- `apps/order-service/src/modules/cart/index.ts` - Cart API routes
+- `apps/order-service/src/database/schema.ts` - Cart table schema
+- `apps/order-service/project.json` - NX configuration update
 - `CLAUDE.md` - Updated (should NOT commit)
 
 Commits to create (in order):
 
 ```bash
 # Commit 1: Database schema first (dependencies)
-git add src/database/schema.ts
-git commit -m "feat(db): add user table schema"
+git add apps/order-service/src/database/schema.ts
+git commit -m "feat(order-service): add cart table schema"
 
-# Commit 2: Models
-git add src/modules/user/model.ts
-git commit -m "feat(model): add User TypeBox schemas"
+# Commit 2: Data models and validation
+git add apps/order-service/src/modules/cart/model.ts
+git commit -m "feat(order-service): add Cart TypeBox schemas"
 
-# Commit 3: Service layer
-git add src/modules/user/service.ts
-git commit -m "feat(service): add user business logic"
+# Commit 3: Business logic
+git add apps/order-service/src/modules/cart/service.ts
+git commit -m "feat(order-service): add cart business logic"
 
-# Commit 4: Routes (API endpoints)
-git add src/modules/user/index.ts
-git commit -m "feat(user): add user CRUD API routes"
+# Commit 4: API routes
+git add apps/order-service/src/modules/cart/index.ts
+git commit -m "feat(order-service): add cart API endpoints"
+
+# Commit 5: NX project configuration (if needed)
+git add apps/order-service/project.json
+git commit -m "chore(order-service): update NX project configuration"
 
 # CLAUDE.md is NOT committed (forbidden)
 ```
 
-**Result**: 4 clean, focused commits that can be reviewed and reverted independently.
-
-**Scenario: Cross-cutting refactoring**
+**Scenario 3: Cross-service infrastructure update**
 
 Changes made:
-- `src/database/index.ts` - Updated Drizzle connection configuration
-- `src/modules/auth/service.ts` - Updated Better Auth config for new DB setup
-- `src/modules/user/service.ts` - Updated user service for new DB connection
-- `drizzle.config.ts` - Updated Drizzle Kit configuration
+- `docker-compose.yml` - Add Redis cluster configuration
+- `libs/infrastructure/redis/src/index.ts` - Redis cluster client
+- `apps/auth-service/src/index.ts` - Use Redis for sessions
+- `apps/user-service/src/index.ts` - Use Redis for caching
+- `apps/message-service/src/index.ts` - Use Redis pub/sub
+- `.env.example` - Redis cluster environment variables
 
 Commits to create:
 
 ```bash
-# Commit 1: Config
-git add drizzle.config.ts
-git commit -m "chore(config): update Drizzle Kit configuration"
+# Commit 1: Infrastructure configuration
+git add docker-compose.yml
+git commit -m "feat(infra): add Redis cluster configuration"
 
-# Commit 2: Database infrastructure
-git add src/database/index.ts
-git commit -m "refactor(db): update connection pool configuration"
+# Commit 2: Shared infrastructure library
+git add libs/infrastructure/redis/
+git commit -m "feat(shared): add Redis cluster client library"
 
-# Commit 3: Auth module updates
-git add src/modules/auth/service.ts
-git commit -m "refactor(auth): adapt to new database connection"
+# Commit 3: Auth Service integration
+git add apps/auth-service/src/index.ts
+git commit -m "feat(auth-service): integrate Redis for session storage"
 
-# Commit 4: User module updates
-git add src/modules/user/service.ts
-git commit -m "refactor(user): adapt to new database connection"
+# Commit 4: User Service integration
+git add apps/user-service/src/index.ts
+git commit -m "feat(user-service): integrate Redis for user caching"
+
+# Commit 5: Message Service integration
+git add apps/message-service/src/index.ts
+git commit -m "feat(message-service): integrate Redis pub/sub for events"
+
+# Commit 6: Environment configuration
+git add .env.example
+git commit -m "chore(infra): add Redis cluster environment variables"
 ```
 
 ## Steps
@@ -193,11 +294,12 @@ git commit -m "refactor(user): adapt to new database connection"
    - Identify which modules have changes
 
 3. **Filter forbidden files**
-   - Remove CLAUDE.md, .claude/, .mcp.json, docs/ from consideration
-   - Remove all *.md files EXCEPT README.md
+   - Remove CLAUDE.md, .claude/, .mcp.json from consideration
+   - Remove .nx/cache/, dist/, node_modules/ from consideration
 
 4. **Sort modules by priority**
-   - Follow the Commit Order Priority (config → types → api → views → style)
+   - Follow the Commit Order Priority (NX Monorepo)
+   - Order: nx → build → infra → shared → infrastructure services → microservices → ci → docs
 
 5. **Create commits for each module**
    - **Important**: Commits with dependencies MUST be executed sequentially
@@ -254,10 +356,11 @@ Task Agent #3: Execute "git log --oneline -5" and return output
 // Wait for all agents to complete, then aggregate results
 ```
 
-### Why Sequential Commits are Usually Required
+### Why Sequential Commits are Usually Required (NX Monorepo)
 
 In typical development workflows, commits have natural dependencies:
 
+**Within a Single Service:**
 ```
 db schema commit (defines tables)
   ↓ depends on
@@ -268,9 +371,21 @@ service commit (implements business logic)
 routes commit (exposes API endpoints)
 ```
 
+**Across Services and Shared Libraries:**
+```
+nx config commit (path mappings in tsconfig.base.json)
+  ↓ depends on
+shared library commit (defines shared types and utilities)
+  ↓ depends on
+service commit (uses shared library via @repair/* imports)
+  ↓ depends on
+infrastructure commit (docker-compose, Traefik routing)
+```
+
 **Breaking this order can cause**:
-- ❌ Build failures (missing type definitions)
-- ❌ Runtime errors (undefined database tables)
+- ❌ Build failures (missing type definitions, unresolved imports)
+- ❌ NX dependency graph errors (missing path mappings)
+- ❌ Runtime errors (undefined database tables, missing shared libraries)
 - ❌ Confusing git history (effects before causes)
 
 ### Safe Parallel Commit Scenarios (Rare)
@@ -301,5 +416,69 @@ When in doubt, ask yourself:
 - Would reversing commit order break the build?
 
 If any answer is "yes", use sequential execution.
+
+## NX Monorepo Specific Best Practices
+
+### Affected Projects and Smart Commits
+
+When working in an NX monorepo, you can leverage NX's affected command to identify which projects are impacted by your changes:
+
+```bash
+# See which projects are affected by your changes
+nx affected:graph
+
+# Run tests only on affected projects
+nx affected -t test
+
+# Build only affected projects
+nx affected -t build
+```
+
+**Commit Strategy for Affected Projects**:
+- If your change affects multiple services, create separate commits per service
+- Include affected service names in commit messages when relevant
+- Example: `fix(shared): update validation logic (affects: auth-service, user-service)`
+
+### NX Cache and Build Outputs
+
+**Never commit NX build artifacts**:
+- ❌ `.nx/cache/` - NX computation cache
+- ❌ `dist/` - Build output directory
+- ❌ `node_modules/` - Dependencies
+
+These should be in your `.gitignore` file.
+
+### Service Dependencies and Import Boundaries
+
+NX enforces library boundaries through `project.json` tags. When committing changes:
+
+1. **Respect dependency direction**: Shared libraries should not import from services
+2. **Tag-based commits**: Group commits by NX tags when possible
+   - `scope:auth` - Auth-related changes
+   - `type:service` - Service implementations
+   - `type:lib` - Shared library changes
+
+### Workspace-Level Changes
+
+Changes to workspace configuration should be committed separately:
+
+```bash
+# Good: Separate commits for workspace config
+git commit -m "chore(nx): update NX to version 18"
+git commit -m "chore(nx): enable distributed task execution"
+
+# Bad: Mixing workspace config with service changes
+git commit -m "feat(auth-service): add login + update nx.json"
+```
+
+### Generators and Custom Tooling
+
+If you create NX generators or custom scripts:
+
+```bash
+# Commit generators separately with 'tools' scope
+git commit -m "feat(tools): add service generator for microservices"
+git commit -m "chore(tools): update deployment scripts"
+```
 
 Please proceed with creating the commit(s) now.
