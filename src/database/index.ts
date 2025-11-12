@@ -6,9 +6,9 @@ import * as schema from './schema';
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-  max: 10, // 连接池最大连接数
-  idleTimeoutMillis: 30000, // 空闲连接超时时间
-  connectionTimeoutMillis: 2000, // 连接超时时间
+  max: parseInt(process.env.DB_POOL_MAX || '10', 10), // 连接池最大连接数
+  idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000', 10), // 空闲连接超时时间
+  connectionTimeoutMillis: parseInt(process.env.DB_POOL_CONNECTION_TIMEOUT || '2000', 10), // 连接超时时间
 });
 
 // 监听连接池事件
