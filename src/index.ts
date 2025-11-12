@@ -1,139 +1,92 @@
+/**
+ * Legacy Monolithic Application Entry Point
+ *
+ * This file has been deprecated in favor of the microservices architecture.
+ * Please use the individual services in the apps/ directory:
+ *
+ * - apps/auth-service    (Port 3001) - Authentication & Authorization
+ * - apps/user-service    (Port 3002) - User Management
+ * - apps/order-service   (Port 3003) - Order Management
+ * - apps/payment-service (Port 3004) - Payment Processing
+ * - apps/message-service (Port 3005) - Notifications & Messaging
+ *
+ * To start all microservices:
+ *   nx run-many -t serve --parallel=5
+ *
+ * To start a specific service:
+ *   nx serve auth-service
+ *
+ * API Gateway (Traefik) will be used in production to route requests.
+ */
+
 import { Elysia } from "elysia";
-import { openapi } from '@elysiajs/openapi';
-import { authPlugin } from "./modules/auth";
-import { userPlugin } from "./modules/user";
-import { testConnection } from "./database";
+
+const PORT = 3000;
 
 const app = new Elysia()
-  .use(
-    openapi({
-      // 使用 Scalar UI (现代化、美观的文档界面)
-      provider: 'scalar',
-
-      // 文档访问路径
-      path: '/openapi',
-
-      // OpenAPI 文档配置
-      documentation: {
-        info: {
-          title: 'Repair API Documentation',
-          version: '1.0.0',
-          description: 'REST API built with Elysia, Better Auth, Drizzle ORM, and PostgreSQL',
-          contact: {
-            name: 'API Support',
-            email: 'support@example.com',
-          },
-          license: {
-            name: 'MIT',
-            url: 'https://opensource.org/licenses/MIT',
-          },
-        },
-
-        // 服务器配置
-        servers: [
-          {
-            url: 'http://localhost:3000',
-            description: 'Development server',
-          },
-          {
-            url: 'https://api.example.com',
-            description: 'Production server',
-          },
-        ],
-
-        // 认证配置
-        components: {
-          securitySchemes: {
-            bearerAuth: {
-              type: 'http',
-              scheme: 'bearer',
-              bearerFormat: 'JWT',
-              description: 'Enter your Bearer token from Better Auth',
-            },
-            cookieAuth: {
-              type: 'apiKey',
-              in: 'cookie',
-              name: 'auth_session',
-              description: 'Session cookie automatically set by Better Auth',
-            },
-          },
-        },
-
-        // 标签分组
-        tags: [
-          {
-            name: 'General',
-            description: 'General endpoints',
-          },
-          {
-            name: 'Authentication',
-            description: 'Authentication and authorization (powered by Better Auth)',
-          },
-          {
-            name: 'Users',
-            description: 'User management operations',
-          },
-        ],
-      },
-
-      // Scalar UI 自定义配置
-      scalarConfig: {
-        theme: 'purple',
-        darkMode: true,
-      },
-    })
-  )
-  // 注册认证模块
-  .use(authPlugin)
-
-  // 注册用户模块
-  .use(userPlugin)
-
-  // 根路径
   .get("/", () => ({
-    message: "🦊 Welcome to Repair API",
-    version: "1.0.0",
-    docs: "/openapi",
-  }), {
-    detail: {
-      tags: ['General'],
-      summary: 'API welcome message',
-      description: 'Returns welcome message and API information',
-    }
-  })
+    message: "🔄 This monolithic application has been migrated to microservices",
+    architecture: "Microservices",
+    services: {
+      auth: {
+        port: 3001,
+        url: "http://localhost:3001",
+        docs: "http://localhost:3001/openapi",
+        description: "Authentication & Authorization (Better Auth)",
+      },
+      user: {
+        port: 3002,
+        url: "http://localhost:3002",
+        docs: "http://localhost:3002/openapi",
+        description: "User Management",
+      },
+      order: {
+        port: 3003,
+        url: "http://localhost:3003",
+        docs: "http://localhost:3003/openapi",
+        description: "Order Management & Shopping Cart",
+      },
+      payment: {
+        port: 3004,
+        url: "http://localhost:3004",
+        docs: "http://localhost:3004/openapi",
+        description: "Payment Processing",
+      },
+      message: {
+        port: 3005,
+        url: "http://localhost:3005",
+        docs: "http://localhost:3005/openapi",
+        description: "Notifications & Messaging",
+      },
+    },
+    commands: {
+      startAll: "nx run-many -t serve --parallel=5",
+      startOne: "nx serve <service-name>",
+      build: "nx run-many -t build",
+      test: "nx run-many -t test",
+    },
+  }))
 
-  // 健康检查
-  .get("/health", async () => {
-    const dbHealthy = await testConnection();
+  .get("/health", () => ({
+    status: "deprecated",
+    message: "This monolithic app is deprecated. Use microservices instead.",
+    timestamp: new Date().toISOString(),
+  }))
 
-    return {
-      status: dbHealthy ? "healthy" : "unhealthy",
-      timestamp: new Date().toISOString(),
-      database: dbHealthy ? "connected" : "disconnected",
-    };
-  }, {
-    detail: {
-      tags: ['General'],
-      summary: 'Health check',
-      description: 'Returns API health status including database connection',
-    }
-  })
-
-  // 启动服务器
-  .listen(3000);
+  .listen(PORT);
 
 console.log(`
 ╔════════════════════════════════════════════════════════════╗
 ║                                                            ║
-║  🦊 Elysia Server Running                                  ║
+║  ⚠️  DEPRECATED MONOLITH                                   ║
 ║                                                            ║
-║  🌐 API URL:    http://localhost:3000                      ║
-║  📚 API Docs:   http://localhost:3000/openapi             ║
-║  📄 OpenAPI:    http://localhost:3000/openapi/json        ║
-║  💚 Health:     http://localhost:3000/health              ║
+║  This application has been migrated to microservices.      ║
+║  Please use the services in apps/ directory instead.       ║
+║                                                            ║
+║  📋 Service Info:  http://localhost:${PORT}                     ║
+║                                                            ║
+║  🚀 Start all services:                                    ║
+║     nx run-many -t serve --parallel=5                      ║
 ║                                                            ║
 ╚════════════════════════════════════════════════════════════╝
 `);
-
-// 测试数据库连接
-testConnection();
