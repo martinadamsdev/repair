@@ -186,5 +186,4 @@ drizzle/
 auth-schema.ts
 
 # Docker
-.env.docker
 docker-compose.override.yml

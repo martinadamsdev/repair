@@ -147,33 +147,13 @@ setup: install ## 完整项目设置 (环境变量 + Podman + 迁移)
 		echo "$(YELLOW)⚠️  .env 文件已存在，跳过创建$(NC)"; \
 	else \
 		echo "$(GREEN)创建 .env 文件...$(NC)"; \
-		echo "# Database Configuration" > .env; \
-		echo "# PostgreSQL connection string" >> .env; \
-		echo "# Format: postgresql://username:password@host:port/database" >> .env; \
-		echo "" >> .env; \
-		echo "# PostgreSQL 配置" >> .env; \
-		grep "^POSTGRES_" .env.docker >> .env; \
-		echo "" >> .env; \
-		POSTGRES_USER=$$(grep "^POSTGRES_USER=" .env.docker | cut -d'=' -f2); \
-		POSTGRES_PASSWORD=$$(grep "^POSTGRES_PASSWORD=" .env.docker | cut -d'=' -f2); \
-		POSTGRES_DB=$$(grep "^POSTGRES_DB=" .env.docker | cut -d'=' -f2); \
-		echo "DATABASE_URL=\"postgresql://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:5432/$$POSTGRES_DB\"" >> .env; \
-		echo "" >> .env; \
-		echo "# Better Auth Configuration" >> .env; \
-		echo "# Generate a secret: openssl rand -base64 32" >> .env; \
+		cp .env.example .env; \
 		SECRET=$$(openssl rand -base64 32); \
-		echo "BETTER_AUTH_SECRET=\"$$SECRET\"" >> .env; \
-		echo "BETTER_AUTH_URL=\"http://localhost:3000\"" >> .env; \
-		echo "" >> .env; \
-		echo "# Environment" >> .env; \
-		echo "NODE_ENV=\"development\"" >> .env; \
-		echo "" >> .env; \
-		echo "# Optional: OAuth Providers (uncomment if needed)" >> .env; \
-		echo "# GITHUB_CLIENT_ID=\"\"" >> .env; \
-		echo "# GITHUB_CLIENT_SECRET=\"\"" >> .env; \
-		echo "# GOOGLE_CLIENT_ID=\"\"" >> .env; \
-		echo "# GOOGLE_CLIENT_SECRET=\"\"" >> .env; \
-		echo "$(GREEN)✅ .env 文件创建成功$(NC)"; \
+		if command -v sed > /dev/null 2>&1; then \
+			sed -i '' "s|BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=\"$$SECRET\"|" .env 2>/dev/null || \
+			sed -i "s|BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=\"$$SECRET\"|" .env; \
+		fi; \
+		echo "$(GREEN)✅ .env 文件创建成功（已生成随机密钥）$(NC)"; \
 	fi
 	@echo ""
 	@echo "$(BLUE)[2/4]$(NC) 启动 Docker 数据库..."
