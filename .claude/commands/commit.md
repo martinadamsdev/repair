@@ -20,8 +20,8 @@ Please help me create a git commit following these requirements:
 
 1. **Analyze changes**: Review git status and git diff to understand all changes
 2. **Choose type**: Select from feat, fix, docs, style, refactor, perf, test, chore, ci, build, revert
-3. **Choose scope** (optional): api, db, auth, cache, bus, car, delivery, express, shop, news
-4. **Write subject**: Concise description (≤50 chars), in Chinese or English, no period at end
+3. **Choose scope** (optional): auth, user, db, api, config, middleware, model, service, routes
+4. **Write subject**: Concise description (≤50 chars), in English, no period at end
 5. **Write body** (if needed): Detailed explanation of changes
 6. **Write footer** (if needed): Breaking changes, issue references
 
@@ -59,62 +59,53 @@ Use this table to identify which module/scope a file belongs to:
 
 | File Path Pattern | Module Scope | Description | Example |
 |------------------|--------------|-------------|---------|
-| `src/views/manage/**` | `manage` | 系统管理视图 | user management, role settings |
-| `src/service/api/manage/**` | `manage` | 系统管理API | manage API endpoints |
-| `src/views/bus/**` | `bus` | 业务核心视图 | business logic views |
-| `src/service/api/bus/**` | `bus` | 业务核心API | business API endpoints |
-| `src/views/car/**` | `car` | 车辆模块 | vehicle management |
-| `src/views/delivery/**` | `delivery` | 配送模块 | delivery management |
-| `src/views/express/**` | `express` | 快递模块 | express management |
-| `src/views/shop/**` | `shop` | 商店模块 | shop management |
-| `src/views/news/**` | `news` | 新闻模块 | news management |
-| `src/service/api/**` | `api` | 通用API层 | generic API utilities |
-| `src/service/request/**` | `api` | 请求层 | request interceptors |
-| `src/router/**` | `router` | 路由配置 | route definitions |
-| `src/store/**` | `store` | 状态管理 | Pinia stores |
-| `src/typings/**` | `types` | 类型定义 | TypeScript types |
-| `src/styles/**` | `style` | 样式文件 | SCSS/CSS files |
-| `src/layouts/**` | `layout` | 布局组件 | layout components |
-| `src/components/**` | `component` | 通用组件 | shared components |
-| `src/utils/**` | `utils` | 工具函数 | utility functions |
-| `src/hooks/**` | `hooks` | Vue组合式函数 | Vue composables |
-| `vite.config.ts` | `config` | Vite配置 | Vite configuration |
-| `.env*` | `config` | 环境配置 | environment variables |
-| `tsconfig.json` | `config` | TS配置 | TypeScript config |
-| `package.json` | `build` | 依赖管理 | dependencies |
-| `packages/**` | package name | Monorepo包 | @sa/hooks, @sa/utils |
+| `src/modules/auth/**` | `auth` | Authentication module | auth routes, Better Auth config |
+| `src/modules/user/**` | `user` | User management module | user CRUD, business logic |
+| `src/modules/*/index.ts` | module name | Module routes | Elysia plugin routes |
+| `src/modules/*/model.ts` | `model` | Data models & schemas | TypeBox schemas, types |
+| `src/modules/*/service.ts` | `service` | Business logic | database operations, services |
+| `src/database/index.ts` | `db` | Database connection | PostgreSQL pool, Drizzle |
+| `src/database/schema.ts` | `db` | Database schema | table definitions |
+| `src/index.ts` | `api` | Main application | Elysia app, OpenAPI config |
+| `drizzle.config.ts` | `config` | Drizzle configuration | ORM config |
+| `.env*` | `config` | Environment variables | secrets, database URL |
+| `tsconfig.json` | `config` | TypeScript config | TS configuration |
+| `package.json` | `build` | Dependencies | package management |
+| `docker-compose.yml` | `config` | Docker configuration | container setup |
+| `Makefile` | `build` | Build scripts | development commands |
+| `README.md` | `docs` | Project documentation | project README |
 
 ### Commit Order Priority
 
 When creating multiple commits, follow this order:
 1. **config** - Configuration changes (affects other modules)
-2. **types** - Type definitions (dependencies for other modules)
-3. **api** - API layer (dependencies for views)
-4. **store** - State management
-5. **router** - Routing configuration
-6. **layout** - Layout components
-7. **manage**, **bus**, **car**, etc. - Feature modules (views)
-8. **style** - Styling changes (usually last)
+2. **db** - Database schema changes (dependencies for models)
+3. **model** - Data models and TypeBox schemas (dependencies for services)
+4. **service** - Business logic and database operations
+5. **routes** - API routes (depends on services)
+6. **auth**, **user**, etc. - Feature modules (complete module changes)
+7. **api** - Main application changes (usually last)
 
 ## Example Commits
 
 ```
-feat(auth): 添加微信登录功能
+feat(auth): add email/password authentication
 
-实现微信小程序登录接口，支持 code2session 和用户信息获取。
+Implement email/password authentication using Better Auth
+with JWT and cookie-based sessions. Add signup and signin routes.
 
 Closes #123
 ```
 
 ```
-fix(db): 修复数据库连接池泄漏问题
+fix(db): fix database connection pool leak
 
-在异常情况下未正确释放连接，导致连接池耗尽。
-现已添加 try-finally 确保连接正确释放。
+Connection was not properly released in error cases, causing pool exhaustion.
+Added try-finally blocks to ensure proper connection cleanup.
 ```
 
 ```
-refactor(api): 优化数据库迁移命令结构
+refactor(user): optimize user query with Drizzle relations
 ```
 
 ### Module-Based Commit Examples
@@ -122,30 +113,30 @@ refactor(api): 优化数据库迁移命令结构
 **Scenario: Multiple modules changed in one development session**
 
 Changes made:
-- `src/typings/api.d.ts` - Added new API types
-- `src/service/api/manage/user.ts` - New user API endpoint
-- `src/views/manage/user/index.vue` - New user management page
-- `src/store/modules/user.ts` - User state management
+- `src/modules/user/model.ts` - Added User TypeBox schema
+- `src/modules/user/service.ts` - User business logic and DB operations
+- `src/modules/user/index.ts` - User API routes
+- `src/database/schema.ts` - User table definition
 - `CLAUDE.md` - Updated (should NOT commit)
 
 Commits to create (in order):
 
 ```bash
-# Commit 1: Types first (dependencies)
-git add src/typings/api.d.ts
-git commit -m "feat(types): 添加用户管理 API 类型定义"
+# Commit 1: Database schema first (dependencies)
+git add src/database/schema.ts
+git commit -m "feat(db): add user table schema"
 
-# Commit 2: Store
-git add src/store/modules/user.ts
-git commit -m "feat(store): 新增用户状态管理模块"
+# Commit 2: Models
+git add src/modules/user/model.ts
+git commit -m "feat(model): add User TypeBox schemas"
 
-# Commit 3: API layer
-git add src/service/api/manage/user.ts
-git commit -m "feat(api): 新增用户管理 API 接口"
+# Commit 3: Service layer
+git add src/modules/user/service.ts
+git commit -m "feat(service): add user business logic"
 
-# Commit 4: View (UI)
-git add src/views/manage/user/index.vue
-git commit -m "feat(manage): 新增用户管理页面"
+# Commit 4: Routes (API endpoints)
+git add src/modules/user/index.ts
+git commit -m "feat(user): add user CRUD API routes"
 
 # CLAUDE.md is NOT committed (forbidden)
 ```
@@ -155,29 +146,29 @@ git commit -m "feat(manage): 新增用户管理页面"
 **Scenario: Cross-cutting refactoring**
 
 Changes made:
-- `vite.config.ts` - Updated build config
-- `src/service/request/index.ts` - Refactored request interceptor
-- `src/service/api/manage/user.ts` - Updated to use new request format
-- `src/service/api/bus/order.ts` - Updated to use new request format
+- `src/database/index.ts` - Updated Drizzle connection configuration
+- `src/modules/auth/service.ts` - Updated Better Auth config for new DB setup
+- `src/modules/user/service.ts` - Updated user service for new DB connection
+- `drizzle.config.ts` - Updated Drizzle Kit configuration
 
 Commits to create:
 
 ```bash
 # Commit 1: Config
-git add vite.config.ts
-git commit -m "chore(config): 更新 Vite 构建配置"
+git add drizzle.config.ts
+git commit -m "chore(config): update Drizzle Kit configuration"
 
-# Commit 2: API infrastructure
-git add src/service/request/index.ts
-git commit -m "refactor(api): 重构请求拦截器逻辑"
+# Commit 2: Database infrastructure
+git add src/database/index.ts
+git commit -m "refactor(db): update connection pool configuration"
 
-# Commit 3: Manage module API updates
-git add src/service/api/manage/user.ts
-git commit -m "refactor(manage): 适配新的请求格式"
+# Commit 3: Auth module updates
+git add src/modules/auth/service.ts
+git commit -m "refactor(auth): adapt to new database connection"
 
-# Commit 4: Bus module API updates
-git add src/service/api/bus/order.ts
-git commit -m "refactor(bus): 适配新的请求格式"
+# Commit 4: User module updates
+git add src/modules/user/service.ts
+git commit -m "refactor(user): adapt to new database connection"
 ```
 
 ## Steps
@@ -268,18 +259,18 @@ Task Agent #3: Execute "git log --oneline -5" and return output
 In typical development workflows, commits have natural dependencies:
 
 ```
-types commit (defines interfaces)
+db schema commit (defines tables)
   ↓ depends on
-api commit (implements interfaces)
+model commit (defines TypeBox schemas)
   ↓ depends on
-store commit (uses API)
+service commit (implements business logic)
   ↓ depends on
-view commit (uses store)
+routes commit (exposes API endpoints)
 ```
 
 **Breaking this order can cause**:
 - ❌ Build failures (missing type definitions)
-- ❌ Runtime errors (undefined API functions)
+- ❌ Runtime errors (undefined database tables)
 - ❌ Confusing git history (effects before causes)
 
 ### Safe Parallel Commit Scenarios (Rare)
@@ -287,17 +278,18 @@ view commit (uses store)
 Only parallelize commits when modules are **truly independent**:
 
 ```bash
-# Example: Independent feature modules (no shared code)
-Agent 1: feat(news): add news management page
-Agent 2: feat(shop): add shop management page
-Agent 3: feat(express): add express management page
+# Example: Independent documentation updates (no code dependencies)
+Agent 1: docs: update API authentication documentation
+Agent 2: docs: add database setup instructions
+Agent 3: docs: add deployment guide
 ```
 
 **Requirements**:
-- No shared types or interfaces
-- No common API utilities
+- No shared types or database schemas
+- No common service dependencies
 - No cross-module imports
 - Can be developed by separate teams
+- Typically only applies to documentation or completely isolated features
 
 ### Best Practice Recommendation
 
