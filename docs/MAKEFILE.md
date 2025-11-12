@@ -184,9 +184,7 @@ make secret
 
 **步骤 2: 配置环境变量**
 - 检查 `.env` 文件是否存在，存在则跳过
-- 合并 `.env.example` 和 `.env.docker` 的内容
-- 从 `.env.docker` 读取 PostgreSQL 配置
-- 自动生成 `DATABASE_URL` (格式: `postgresql://user:pass@localhost:5432/db`)
+- 从 `.env.example` 复制配置模板
 - 自动生成 `BETTER_AUTH_SECRET` (使用 `openssl rand -base64 32`)
 - 写入完整的 `.env` 文件
 

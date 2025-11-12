@@ -158,21 +158,36 @@ podman-compose --version
 ### 1. 配置环境变量
 
 ```bash
-# 使用默认配置
-cp .env.docker .env
+# 从示例文件创建配置
+cp .env.example .env
 
-# 或自定义编辑
+# 编辑配置文件
 nano .env
 ```
 
 环境变量说明：
 
 ```env
-# PostgreSQL
+# Application Environment
+NODE_ENV=development
+
+# PostgreSQL Configuration
 POSTGRES_USER=postgres          # 数据库用户名
 POSTGRES_PASSWORD=postgres      # 数据库密码
 POSTGRES_DB=repair              # 数据库名称
 POSTGRES_PORT=5432              # 端口
+
+# Database URL
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/repair
+
+# Database Connection Pool
+DB_POOL_MAX=10                  # 连接池最大连接数
+DB_POOL_IDLE_TIMEOUT=30000      # 空闲连接超时 (ms)
+DB_POOL_CONNECTION_TIMEOUT=2000 # 连接超时 (ms)
+
+# Better Auth
+BETTER_AUTH_SECRET=your-secret  # 密钥
+BETTER_AUTH_URL=http://localhost:3000
 ```
 
 ### 2. 启动服务

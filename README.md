@@ -27,14 +27,36 @@
 ## 📦 项目结构
 
 ```
-src/
-├── db/                   # 数据库层
-│   ├── index.ts         # PostgreSQL 连接池
-│   └── schema.ts        # Drizzle Schema
-├── modules/             # 功能模块 (Elysia 插件)
-│   ├── auth/           # Better Auth 认证
-│   └── user/           # 用户管理
-└── index.ts            # 主应用 + Scalar UI
+repair/
+├── README.md              # 项目主页 ⭐
+├── CLAUDE.md             # 开发规范 (Claude Code)
+├── Makefile              # 自动化命令
+├── package.json          # 项目配置
+├── docker-compose.yml    # Podman 配置
+├── drizzle.config.ts     # Drizzle ORM 配置
+├── .env                  # 环境变量 (gitignored)
+├── .env.example          # 环境变量模板
+│
+├── docs/                 # 📚 文档中心
+│   ├── README.md        # 文档索引
+│   ├── SETUP.md         # 完整设置指南
+│   ├── MAKEFILE.md      # Makefile 使用指南
+│   └── PODMAN.md        # Podman 完整指南
+│
+└── src/                  # 源代码
+    ├── index.ts         # 主应用 (Elysia + OpenAPI)
+    ├── database/        # 数据库层
+    │   ├── index.ts    # PostgreSQL 连接池
+    │   └── schema.ts   # Drizzle Schema (Better Auth)
+    └── modules/         # 功能模块 (Elysia 插件)
+        ├── auth/       # 认证模块 (Better Auth)
+        │   ├── index.ts    # 认证路由
+        │   ├── model.ts    # 数据模型
+        │   └── service.ts  # Better Auth 配置
+        └── user/       # 用户管理
+            ├── index.ts    # 用户 CRUD
+            ├── model.ts    # 用户模型
+            └── service.ts  # 业务逻辑
 ```
 
 ## 🚀 快速开始
