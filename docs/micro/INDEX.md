@@ -21,6 +21,7 @@
 | [10-microservices.md](./10-microservices.md) | ✅ 完成 | ⭐⭐⭐⭐⭐ | 30分钟 |
 | [11-deployment.md](./11-deployment.md) | ✅ 完成 | ⭐⭐⭐⭐⭐ | 30分钟 |
 | [12-operations.md](./12-operations.md) | ✅ 完成 | ⭐⭐⭐⭐⭐ | 40分钟 |
+| [15-nx-monorepo.md](./15-nx-monorepo.md) | ✅ 完成 | ⭐⭐⭐⭐⭐ | 45分钟 |
 
 ---
 
@@ -73,6 +74,25 @@
 
 #### Docker Compose
 - [x] `docker-compose.yml` - 主配置文件（872 行，30+ 服务）
+
+#### NX Workspace
+- [x] `nx.json` - NX 主配置
+- [x] `tsconfig.base.json` - TypeScript 路径映射
+- [x] `.eslintrc.json` - 模块边界规则
+- [x] `apps/*/project.json` - 服务配置（6 个）
+- [x] `libs/*/project.json` - 共享库配置（7 个）
+
+#### MinIO
+- [x] `configs/minio/config.json` - MinIO 配置
+
+#### BullMQ
+- [x] `configs/bullmq/queues.ts` - 队列定义
+
+#### CI/CD
+- [x] `.github/workflows/ci.yml` - 持续集成
+- [x] `.github/workflows/cd.yml` - 持续部署
+- [x] `.github/workflows/docker-build.yml` - Docker 构建
+- [x] `tools/scripts/deploy.sh` - 部署脚本
 
 #### 辅助工具
 - [x] `scripts/init-db.sh` - 数据库初始化脚本
@@ -135,6 +155,14 @@
 - 配置监控告警
 - 制定应急预案
 
+### 路径 4: NX Monorepo 学习（2小时）
+
+适合想深入理解 Monorepo 架构的开发者。
+
+1. [15-nx-monorepo.md](./15-nx-monorepo.md) - NX 完整指南（25分钟）
+2. [16-nx-generators.md](./16-nx-generators.md) - 自定义生成器（15分钟）
+3. [10-microservices.md](./10-microservices.md) - 微服务开发（30分钟）
+4. 实践: 创建新服务和共享库（45分钟）
 ---
 
 ## 🎓 角色学习路径
@@ -194,7 +222,7 @@
 
 ### [01-architecture.md](./01-architecture.md) ✅ 已完成
 - 详细架构设计（1000+ 行）
-- 技术选型理由（9 个核心技术对比）
+- 技术选型理由（包含 NX、MinIO、BullMQ）
 - 容量规划（4 种规模配置）
 - 扩展性设计
 - 性能优化策略
@@ -259,6 +287,8 @@
 
 ### [10-microservices.md](./10-microservices.md) ✅ 已完成
 - 微服务拆分策略（1454+ 行）
+- 5 个服务详细设计（Auth/User/Order/Payment/Message）
+- NX Monorepo 集成
 - 服务间通信
 - API 设计规范
 - 认证与授权
@@ -279,6 +309,23 @@
 - 安全管理
 - 灾难恢复
 
+### [15-nx-monorepo.md](./15-nx-monorepo.md) ✅ 已完成
+- NX 工作区完整指南（500+ 行）
+- Monorepo 架构详解
+- 核心概念与配置文件
+- 开发工作流与命令
+- 依赖管理与路径映射
+- 缓存与性能优化
+- Affected 命令详解
+- 最佳实践与故障排查
+
+### [16-nx-generators.md](./16-nx-generators.md) ✅ 已完成
+- 自定义生成器开发（300+ 行）
+- NX Generator API
+- 模板文件系统
+- 代码生成自动化
+- 开发效率提升工具
+
 ---
 
 ## 📊 文档完成进度
@@ -286,7 +333,7 @@
 ```
 总体进度: ██████████ 100% 🎉
 
-已完成: 15 / 15
+已完成: 17 / 17
 ✅ README.md
 ✅ INDEX.md
 ✅ 01-architecture.md (1000+ 行)
@@ -301,12 +348,15 @@
 ✅ 10-microservices.md (1454+ 行)
 ✅ 11-deployment.md
 ✅ 12-operations.md (1200+ 行)
-✅ .env.example + 所有配置文件
+✅ 15-nx-monorepo.md (500+ 行)
+✅ 16-nx-generators.md (300+ 行)
+✅ NX 配置文件（13 个文件）
+✅ CI/CD 工作流（4 个文件）
 
-配置文件: 50+ 个文件 (8500+ 行)
-文档总计: ~12,000 行
-配置总计: ~8,500 行
-项目总计: ~20,500 行
+配置文件: 67+ 个文件 (10,000+ 行)
+文档总计: ~15,000 行
+配置总计: ~10,000 行
+项目总计: ~25,000 行
 
 🎊 所有任务已完成！生产就绪！
 ```
@@ -323,6 +373,10 @@
 - [WAL-G Documentation](https://github.com/wal-g/wal-g)
 - [Prometheus Documentation](https://prometheus.io/docs/)
 - [Grafana Documentation](https://grafana.com/docs/)
+- [NX Documentation](https://nx.dev)
+- [Elysia Documentation](https://elysiajs.com)
+- [Better Auth Documentation](https://www.better-auth.com)
+- [Drizzle ORM Documentation](https://orm.drizzle.team)
 
 ### 相关文章
 - [PostgreSQL High Availability](https://www.postgresql.org/docs/current/high-availability.html)

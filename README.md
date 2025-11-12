@@ -1,136 +1,178 @@
 # 🦊 Repair API
 
-现代化 REST API 项目 - **Elysia + Better Auth + Drizzle ORM + PostgreSQL + Scalar UI**
+现代化微服务架构 - **Elysia + Better Auth + Drizzle ORM + PostgreSQL + Scalar UI + Traefik + NX Monorepo + MinIO + BullMQ + Redis + Bun**
+
+![Architecture](./architecture.jpeg)
 
 ## ✨ 特性
 
-- 🚀 **Elysia** - 超快的 Bun 原生 Web 框架
+### 🏗️ 微服务架构
+- 📦 **NX Monorepo** - 智能增量构建、依赖管理
+- 🌐 **Traefik API Gateway** - 服务发现、负载均衡、SSL 终止
+- 🔧 **5 个微服务** - Auth / User / Order / Payment / Message
+- 🔄 **BullMQ** - 基于 Redis 的异步任务队列
+- 📦 **MinIO** - S3 兼容对象存储
+
+### 🚀 核心技术
+- ⚡ **Elysia** - 超快的 Bun 原生 Web 框架
 - 🔐 **Better Auth** - 完整的认证解决方案
 - 🗄️ **Drizzle ORM** - 类型安全的 TypeScript ORM
-- 🐘 **PostgreSQL 18** - 最新版关系型数据库
+- 🐘 **PostgreSQL 18** - 主从复制 + Patroni 高可用
 - 📚 **Scalar UI** - 现代化 API 文档界面
-- 🐳 **Podman Compose** - 一键启动数据库
-- 🎨 **模块化架构** - 清晰的代码组织
-- 🔒 **双重认证** - Bearer Token + Cookie 支持
+
+### 🎯 生产级特性
+- 🐳 **Podman Compose** - 容器化部署
+- 🔄 **Redis Cluster** - 缓存 + 会话 + 队列
+- 📊 **Prometheus + Grafana** - 全栈监控
+- 🔒 **SSL/TLS** - Let's Encrypt 自动证书
 
 ## 🎯 技术栈
 
-| 类别 | 技术 | 版本 |
-|------|------|------|
-| 运行时 | Bun | latest |
-| 框架 | Elysia | latest |
-| 认证 | Better Auth | ^1.3.34 |
-| ORM | Drizzle ORM | ^0.44.7 |
-| 数据库 | PostgreSQL | 18-alpine |
-| API 文档 | @elysiajs/openapi | ^1.4.11 |
+| 层级 | 技术 | 版本 | 职责 |
+|------|------|------|------|
+| **Monorepo** | NX | ^22.0 | 增量构建、依赖管理、任务编排 |
+| **运行时** | Bun | latest | JavaScript/TypeScript 运行时 |
+| **框架** | Elysia | latest | 高性能 Web 框架 |
+| **API Gateway** | Traefik | v3.x | 路由、负载均衡、SSL、服务发现 |
+| **认证** | Better Auth | ^1.3.34 | 用户认证、JWT、OAuth |
+| **ORM** | Drizzle ORM | ^0.44.7 | 类型安全数据库操作 |
+| **数据库** | PostgreSQL | 18 | 主从复制 + Patroni HA |
+| **缓存/队列** | Redis | 7.x | 会话、缓存、BullMQ 队列 |
+| **消息队列** | BullMQ | latest | 异步任务处理 |
+| **对象存储** | MinIO | latest | S3 兼容文件存储 |
+| **监控** | Prometheus + Grafana | latest | 指标收集、可视化 |
+| **API 文档** | Scalar UI | ^1.4.11 | 交互式 API 文档 |
 
-## 📦 项目结构
+## 📦 NX Monorepo 结构
 
 ```
-repair/
-├── README.md              # 项目主页 ⭐
-├── CLAUDE.md             # 开发规范 (Claude Code)
-├── Makefile              # 自动化命令
-├── package.json          # 项目配置
-├── docker-compose.yml    # Podman 配置
-├── drizzle.config.ts     # Drizzle ORM 配置
-├── .env                  # 环境变量 (gitignored)
-├── .env.example          # 环境变量模板
+repair/                           # NX Workspace 根目录
+├── nx.json                       # NX 配置
+├── package.json                  # 根依赖和脚本
+├── tsconfig.base.json           # TypeScript 路径映射
+├── architecture.jpeg            # 架构图 🎨
 │
-├── docs/                 # 📚 文档中心
-│   ├── README.md        # 文档索引
-│   ├── SETUP.md         # 完整设置指南
-│   ├── MAKEFILE.md      # Makefile 使用指南
-│   └── PODMAN.md        # Podman 完整指南
+├── apps/                        # 🚀 微服务应用 (5 个)
+│   ├── auth-service/           # 认证服务 (3001)
+│   ├── user-service/           # 用户服务 (3002)
+│   ├── order-service/          # 订单服务 (3003)
+│   ├── payment-service/        # 支付服务 (3004)
+│   └── message-service/        # 消息服务 (3005)
 │
-└── src/                  # 源代码
-    ├── index.ts         # 主应用 (Elysia + OpenAPI)
-    ├── database/        # 数据库层
-    │   ├── index.ts    # PostgreSQL 连接池
-    │   └── schema.ts   # Drizzle Schema (Better Auth)
-    └── modules/         # 功能模块 (Elysia 插件)
-        ├── auth/       # 认证模块 (Better Auth)
-        │   ├── index.ts    # 认证路由
-        │   ├── model.ts    # 数据模型
-        │   └── service.ts  # Better Auth 配置
-        └── user/       # 用户管理
-            ├── index.ts    # 用户 CRUD
-            ├── model.ts    # 用户模型
-            └── service.ts  # 业务逻辑
+├── libs/                        # 📚 共享库
+│   ├── shared/
+│   │   ├── types/              # @repair/shared-types
+│   │   ├── utils/              # @repair/shared-utils
+│   │   ├── config/             # @repair/shared-config
+│   │   └── api-client/         # @repair/api-client
+│   └── infrastructure/
+│       ├── bullmq/             # @repair/infrastructure-bullmq
+│       ├── minio/              # @repair/infrastructure-minio
+│       └── redis/              # @repair/infrastructure-redis
+│
+├── docs/                        # 📚 完整文档
+│   ├── micro/                  # 微服务架构文档 (17 篇)
+│   │   ├── README.md          # 总览
+│   │   ├── INDEX.md           # 完整索引
+│   │   ├── 01-architecture.md # 架构设计
+│   │   ├── 10-microservices.md # 微服务开发
+│   │   ├── 15-nx-monorepo.md  # NX 指南
+│   │   └── ...                # 更多文档
+│   └── configs/                # 所有配置文件
+│
+├── tools/                       # 🔧 工具和脚本
+│   └── scripts/
+│       └── deploy.sh           # 部署脚本
+│
+└── .github/                     # CI/CD
+    └── workflows/
+        ├── ci.yml              # 持续集成
+        └── cd.yml              # 持续部署
 ```
+
+> 📖 详细文档请查看 [docs/micro/](./docs/micro/)
 
 ## 🚀 快速开始
 
 ### 前置要求
-- [Bun](https://bun.sh) >= 1.0
-- [Podman](https://podman.io/) (推荐) 或 PostgreSQL 18
-  - Mac M1/M2: 参考 [PODMAN.md](./docs/PODMAN.md) 完整安装指南
-  - 快速安装: [Podman v5.6.2](https://github.com/containers/podman/releases/download/v5.6.2/podman-installer-macos-universal.pkg)
+- [Bun](https://bun.sh) >= 1.3
+- [NX](https://nx.dev) >= 22.0
+- [Podman](https://podman.io/) 或 Docker
 
-### 一键启动 (推荐使用 Makefile)
-
-```bash
-# 🚀 一键完整设置（自动配置所有环境）
-make setup
-
-# 启动开发服务器
-make dev
-```
-
-**`make setup` 会自动完成：**
-- ✅ 安装所有依赖
-- ✅ 创建 `.env` 文件（自动生成密钥）
-- ✅ 启动 Podman PostgreSQL
-- ✅ 运行数据库迁移
-
-**完全自动化，无需手动配置！**
-
-<details>
-<summary><b>手动启动步骤</b></summary>
+### 一键启动
 
 ```bash
-# 1. 启动 PostgreSQL
-podman compose up -d
+# 1. 安装依赖
+bun install
 
-# 2. 配置 .env 文件
-cp .env.example .env
-# 编辑 DATABASE_URL 和 BETTER_AUTH_SECRET
+# 2. 启动所有微服务（并行）
+nx run-many -t serve --parallel=5
 
-# 3. 运行数据库迁移
-bun run auth:generate
-bun run auth:migrate
-
-# 4. 启动开发服务器
-bun run dev
+# 3. 查看依赖图
+nx graph
 ```
-</details>
 
-## 📚 访问地址
+### NX 常用命令
 
-| 服务 | URL |
-|------|-----|
-| 🌐 API 根路径 | http://localhost:3000 |
-| 📖 Scalar UI 文档 | http://localhost:3000/openapi |
-| 📄 OpenAPI JSON | http://localhost:3000/openapi/json |
-| 💚 健康检查 | http://localhost:3000/health |
-| 🗄️ Drizzle Studio | http://localhost:4983 |
+```bash
+# 启动单个服务
+nx serve auth-service
 
-## 🔐 API 端点
+# 构建所有服务
+nx run-many -t build
 
-### 认证 (Better Auth)
-- `POST /api/auth/sign-up/email` - 注册
-- `POST /api/auth/sign-in/email` - 登录
-- `POST /api/auth/sign-out` - 登出
-- `GET /api/auth/session` - 获取会话
-- `POST /api/auth/forget-password` - 忘记密码
-- `POST /api/auth/reset-password` - 重置密码
+# 只构建变更的服务（增量构建）
+nx affected -t build
 
-### 用户管理
-- `GET /api/users` - 获取用户列表 (需认证)
-- `GET /api/users/:id` - 获取用户详情
-- `GET /api/users/me` - 获取当前用户
-- `PATCH /api/users/:id` - 更新用户
-- `DELETE /api/users/:id` - 删除用户
+# 运行测试
+nx run-many -t test
+```
+
+> 📖 完整文档: [15-nx-monorepo.md](./docs/micro/15-nx-monorepo.md)
+
+## 📚 微服务端口
+
+| 服务 | 端口 | 说明 |
+|------|-----|------|
+| **Traefik** | 80/443 | API Gateway (生产环境) |
+| **Auth Service** | 3001 | 认证服务 |
+| **User Service** | 3002 | 用户管理 |
+| **Order Service** | 3003 | 订单管理 |
+| **Payment Service** | 3004 | 支付处理 |
+| **Message Service** | 3005 | 消息推送 |
+| **PostgreSQL** | 5432 | 主数据库 |
+| **Redis** | 6379 | 缓存/队列 |
+| **MinIO** | 9000/9001 | 对象存储 |
+
+## 🔐 微服务 API
+
+### Auth Service (3001)
+- `POST /auth/sign-up` - 注册
+- `POST /auth/sign-in` - 登录
+- `POST /auth/sign-out` - 登出
+- `GET /auth/session` - 会话信息
+
+### User Service (3002)
+- `GET /users` - 用户列表
+- `GET /users/:id` - 用户详情
+- `PATCH /users/:id` - 更新用户
+- `POST /users/:id/avatar` - 上传头像 (MinIO)
+
+### Order Service (3003)
+- `GET /orders` - 订单列表
+- `POST /orders` - 创建订单
+- `GET /cart` - 购物车
+- `POST /cart/items` - 添加商品
+
+### Payment Service (3004)
+- `POST /payments` - 创建支付
+- `GET /payments/:id` - 支付状态
+- `POST /refunds` - 退款处理
+
+### Message Service (3005)
+- `GET /notifications` - 通知列表
+- `POST /notifications/read` - 标记已读
+- `WS /ws` - WebSocket 实时推送
 
 ## 🛠️ 常用命令
 
@@ -243,21 +285,47 @@ BETTER_AUTH_URL="http://localhost:3000"
 NODE_ENV="development"
 ```
 
-## 🎯 开发路线图
+## 🎯 微服务架构路线图
 
-**已完成:**
-- [x] Elysia + Better Auth + Drizzle + PostgreSQL
-- [x] OpenAPI + Scalar UI
-- [x] Podman Compose
-- [x] 认证中间件
-- [x] 用户 CRUD
+### ✅ Phase 1: 基础架构 (已完成)
+- [x] **NX Monorepo** - 智能构建系统
+- [x] **5 个微服务** - Auth / User / Order / Payment / Message
+- [x] **Traefik Gateway** - API 网关 + 服务发现
+- [x] **共享库** - 7 个共享库 (@repair/*)
+- [x] **CI/CD** - GitHub Actions + NX affected
+- [x] **完整文档** - 17 篇架构文档 (25,000+ 行)
 
-**待完成:**
-- [ ] 用户模块数据库实现
-- [ ] 邮件服务
-- [ ] OAuth (GitHub, Google)
-- [ ] 单元测试 + 集成测试
-- [ ] CI/CD
+### ✅ Phase 2: 数据层 (已完成)
+- [x] **PostgreSQL HA** - 主从复制 + Patroni
+- [x] **Redis Cluster** - 缓存 + 会话 + Pub/Sub
+- [x] **MinIO** - S3 兼容对象存储
+- [x] **BullMQ** - 异步任务队列
+- [x] **Drizzle ORM** - 类型安全数据库操作
+
+### ✅ Phase 3: 监控运维 (已完成)
+- [x] **Prometheus + Grafana** - 全栈监控
+- [x] **Traefik** - SSL/TLS 自动证书
+- [x] **Health Checks** - 服务健康检查
+- [x] **自动部署** - 三服务器部署方案
+
+### 🚧 Phase 4: 业务功能 (进行中)
+- [ ] **Auth Service** - OAuth 社交登录
+- [ ] **User Service** - 完整用户管理
+- [ ] **Order Service** - 订单状态机
+- [ ] **Payment Service** - Stripe 集成
+- [ ] **Message Service** - 邮件/短信/WebSocket
+
+### 📋 Phase 5: 测试与优化 (计划中)
+- [ ] **单元测试** - Jest + 覆盖率 >80%
+- [ ] **E2E 测试** - 服务间集成测试
+- [ ] **性能优化** - 压力测试 + 调优
+- [ ] **安全加固** - OWASP Top 10
+- [ ] **文档完善** - API 文档 + 用户手册
+
+### 🎯 当前进度
+**架构**: ████████████████████ 100% (25,000+ 行文档)
+**基础设施**: ████████████████████ 100% (67+ 配置文件)
+**业务功能**: ████░░░░░░░░░░░░░░░░ 20% (5 服务骨架)
 
 ## 📄 许可证
 
@@ -265,12 +333,30 @@ MIT License
 
 ## 🔗 相关链接
 
-- [Elysia](https://elysiajs.com)
-- [Better Auth](https://better-auth.com)
-- [Drizzle ORM](https://orm.drizzle.team)
-- [PostgreSQL](https://www.postgresql.org/docs/)
-- [Scalar](https://github.com/scalar/scalar)
+### 核心技术
+- [Bun](https://bun.sh) - JavaScript/TypeScript 运行时
+- [Elysia](https://elysiajs.com) - 高性能 Web 框架
+- [Better Auth](https://better-auth.com) - 认证解决方案
+- [Drizzle ORM](https://orm.drizzle.team) - 类型安全 ORM
+- [PostgreSQL](https://www.postgresql.org/docs/) - 关系型数据库
+
+### 微服务架构
+- [NX](https://nx.dev) - Monorepo 管理工具
+- [Traefik](https://traefik.io) - 云原生 API Gateway
+- [MinIO](https://min.io) - S3 兼容对象存储
+- [BullMQ](https://docs.bullmq.io) - Redis 任务队列
+- [Redis](https://redis.io) - 内存数据库
+
+### 监控与文档
+- [Prometheus](https://prometheus.io) - 监控系统
+- [Grafana](https://grafana.com) - 可视化平台
+- [Scalar](https://github.com/scalar/scalar) - API 文档
+
+### 完整文档
+- [📚 微服务架构文档](./docs/micro/) - 17 篇完整文档
+- [📖 NX Monorepo 指南](./docs/micro/15-nx-monorepo.md)
+- [🏗️ 架构设计](./docs/micro/01-architecture.md)
 
 ---
 
-Made with ❤️ using Bun + Elysia + Better Auth + Drizzle
+Made with ❤️ using **Bun + NX + Elysia + Traefik + Better Auth + PostgreSQL**

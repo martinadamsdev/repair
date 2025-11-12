@@ -16,26 +16,145 @@
 
 ## 🎯 部署前准备
 
+### NX 构建准备
+
+在部署微服务架构之前,必须先准备好 NX 构建环境。NX 是一个强大的 monorepo 构建系统,帮助我们管理多个服务的构建、测试和部署。
+
+#### 什么是 NX?
+
+NX 是一个智能、可扩展的构建系统,具有以下特性:
+- **增量构建**: 只构建发生变化的服务
+- **智能缓存**: 本地和远程缓存,加速构建
+- **依赖图分析**: 自动分析服务间依赖关系
+- **任务编排**: 并行执行构建任务,提高效率
+- **代码生成**: 快速生成服务和模块脚手架
+
+#### 全局安装 NX CLI
+
+```bash
+# 使用 npm 全局安装
+npm install -g nx
+
+# 或使用 yarn
+yarn global add nx
+
+# 或使用 pnpm
+pnpm add -g nx
+
+# 验证安装
+nx --version
+# 预期输出: 18.x.x 或更高版本
+
+# 查看 NX 帮助
+nx --help
+```
+
+#### 理解 NX 构建流程
+
+NX 采用了以下构建策略:
+
+1. **依赖图分析**
+   ```bash
+   # 查看项目依赖图
+   nx graph
+   # 会在浏览器打开交互式依赖图
+   ```
+
+2. **受影响的服务检测**
+   ```bash
+   # 检测自上次 commit 以来受影响的服务
+   nx affected:graph
+   ```
+
+3. **智能缓存机制**
+   - 本地缓存: `.nx/cache/`
+   - 构建产物缓存,下次相同代码直接复用
+   - 可配置远程缓存(Nx Cloud)
+
+4. **并行构建**
+   - 自动分析任务依赖
+   - 无依赖关系的任务并行执行
+   - 充分利用多核 CPU
+
+#### Workspace 依赖安装
+
+```bash
+# 1. 克隆项目(如果还没有)
+git clone https://github.com/your-org/repair.git
+cd repair
+
+# 2. 安装所有依赖
+# NX workspace 使用单一 package.json
+bun install
+
+# 3. 验证 NX 配置
+nx show projects
+# 应显示所有服务:
+# - auth-service
+# - user-service
+# - order-service
+# - payment-service
+# - message-service
+# - gateway
+
+# 4. 检查构建配置
+cat nx.json
+cat apps/auth-service/project.json
+```
+
+#### NX 缓存配置
+
+```bash
+# 清理缓存(如遇到构建问题)
+nx reset
+
+# 查看缓存统计
+nx show cache
+
+# 配置缓存策略(nx.json)
+# {
+#   "tasksRunnerOptions": {
+#     "default": {
+#       "runner": "nx/tasks-runners/default",
+#       "options": {
+#         "cacheableOperations": ["build", "test", "lint"],
+#         "cacheDirectory": ".nx/cache"
+#       }
+#     }
+#   }
+# }
+```
+
 ### 系统要求
 
 #### 开发环境（最低配置）
 
-| 资源 | 要求 |
-|------|------|
-| CPU | 4 核心 |
-| 内存 | 8GB RAM |
-| 磁盘 | 50GB 可用空间 (SSD) |
-| OS | macOS 12+, Ubuntu 20.04+, Windows 11 + WSL2 |
+针对 **5 个微服务** (Auth, User, Order, Payment, Message) + Traefik API Gateway 的开发环境要求:
+
+| 资源 | 要求 | 说明 |
+|------|------|------|
+| CPU | 8 核心 | NX 并行构建需要多核支持 |
+| 内存 | 16GB RAM | 每个服务约需 1-2GB,加上基础设施 |
+| 磁盘 | 100GB 可用空间 (SSD) | node_modules + 构建产物 + Docker 镜像 |
+| Node.js | 20.x+ | 推荐使用 LTS 版本 |
+| Bun | 1.0+ | 更快的包管理器和运行时 |
+| NX CLI | 18.x+ | 全局安装的 NX 命令行工具 |
+| OS | macOS 12+, Ubuntu 20.04+, Windows 11 + WSL2 | 推荐 Linux/macOS |
 
 #### 生产环境（推荐配置）
 
-| 资源 | 要求 |
-|------|------|
-| CPU | 8 核心+ (16 核推荐) |
-| 内存 | 16GB RAM+ (32GB 推荐) |
-| 磁盘 | 200GB+ NVMe SSD |
-| 网络 | 1Gbps+ |
-| OS | Ubuntu 22.04 LTS / RHEL 9 |
+针对 **5 个微服务** 在三服务器集群上的部署要求:
+
+| 资源 | 要求 | 说明 |
+|------|------|------|
+| CPU | 每台服务器 8 核心+ (总计 24 核) | 支持服务实例高可用部署 |
+| 内存 | 每台服务器 16GB+ (总计 48GB) | Server1: 12G, Server2: 15G, Server3: 15G |
+| 磁盘 | 每台服务器 200GB+ NVMe SSD | 数据库、日志、备份存储 |
+| 网络 | 1Gbps+ | 服务间通信和外部访问 |
+| Docker/Podman | 4.0+ | 容器运行时 |
+| PostgreSQL | 16+ | 主从复制集群 |
+| Redis | 7.0+ | 主从复制 + Sentinel |
+| OS | Ubuntu 22.04 LTS / RHEL 9 | 生产环境推荐 |
 
 ### 软件依赖检查
 
@@ -98,11 +217,357 @@ curl -fsSL https://bun.sh/install | bash
 sudo apt install -y postgresql-client redis-tools curl wget
 ```
 
+### NX 构建流程
+
+在部署前,需要先构建所有微服务。NX 提供了多种构建模式以适应不同场景。
+
+#### 本地开发构建
+
+```bash
+# 1. 构建所有服务
+nx run-many --target=build --all
+
+# 输出示例:
+# ✔  nx run auth-service:build (3s)
+# ✔  nx run user-service:build (2s)
+# ✔  nx run order-service:build (3s)
+# ✔  nx run payment-service:build (2s)
+# ✔  nx run message-service:build (2s)
+# ✔  nx run gateway:build (2s)
+#
+# Successfully ran target build for 6 projects (14s)
+
+# 2. 构建特定服务
+nx build auth-service
+
+# 查看详细构建日志
+nx build auth-service --verbose
+
+# 3. 仅构建受影响的服务(基于 git 变更)
+# 对比 main 分支,只构建有变化的服务
+nx affected --target=build --base=origin/main
+
+# 对比特定 commit
+nx affected --target=build --base=HEAD~1
+
+# 4. 生产环境构建(带优化)
+NODE_ENV=production nx build auth-service
+
+# 或设置环境变量后构建所有服务
+export NODE_ENV=production
+nx run-many --target=build --all
+
+# 5. 并行构建(控制并发数)
+# 默认使用所有 CPU 核心
+nx run-many --target=build --all --parallel=4
+
+# 6. 跳过缓存强制重新构建
+nx build auth-service --skip-nx-cache
+
+# 7. 构建并监听文件变化(开发模式)
+nx build auth-service --watch
+```
+
+#### 构建输出结构
+
+NX 构建完成后,产物存储在 `dist/` 目录:
+
+```bash
+dist/
+├── apps/
+│   ├── auth-service/          # Auth 服务构建产物
+│   │   ├── main.js           # 入口文件
+│   │   ├── package.json      # 运行时依赖
+│   │   └── ...
+│   ├── user-service/          # User 服务构建产物
+│   │   ├── main.js
+│   │   ├── package.json
+│   │   └── ...
+│   ├── order-service/         # Order 服务构建产物
+│   │   ├── main.js
+│   │   ├── package.json
+│   │   └── ...
+│   ├── payment-service/       # Payment 服务构建产物
+│   │   ├── main.js
+│   │   ├── package.json
+│   │   └── ...
+│   ├── message-service/       # Message 服务构建产物
+│   │   ├── main.js
+│   │   ├── package.json
+│   │   └── ...
+│   └── gateway/               # API Gateway 构建产物
+│       ├── main.js
+│       ├── package.json
+│       └── ...
+└── libs/                      # 共享库构建产物
+    ├── shared/
+    │   └── ...
+    └── ...
+
+# 查看构建产物大小
+du -sh dist/apps/*
+
+# 输出示例:
+# 12M    dist/apps/auth-service
+# 10M    dist/apps/user-service
+# 15M    dist/apps/order-service
+# 14M    dist/apps/payment-service
+# 11M    dist/apps/message-service
+# 8M     dist/apps/gateway
+```
+
+#### 构建优化技巧
+
+```bash
+# 1. 使用增量构建
+# NX 自动检测哪些服务需要重新构建
+nx affected:build
+
+# 2. 启用并行构建
+# 充分利用多核 CPU
+nx run-many --target=build --all --parallel=8
+
+# 3. 使用构建缓存
+# 相同代码不会重复构建
+# 查看缓存命中率
+nx show cache
+
+# 4. 清理旧的构建产物
+rm -rf dist/
+
+# 5. 生产环境优化
+# - 启用代码压缩
+# - 移除 source maps
+# - 优化依赖打包
+NODE_ENV=production nx build auth-service --configuration=production
+```
+
+#### 验证构建结果
+
+```bash
+# 1. 检查所有服务是否构建成功
+ls -la dist/apps/
+
+# 应该看到 6 个服务目录
+
+# 2. 验证构建产物完整性
+for service in auth-service user-service order-service payment-service message-service gateway; do
+  echo "Checking $service..."
+  [ -f "dist/apps/$service/main.js" ] && echo "  ✓ main.js exists" || echo "  ✗ main.js missing"
+  [ -f "dist/apps/$service/package.json" ] && echo "  ✓ package.json exists" || echo "  ✗ package.json missing"
+done
+
+# 3. 测试运行构建产物
+cd dist/apps/auth-service
+bun run main.js
+# 应该看到服务启动日志
+
+# 4. 检查构建错误
+# 如果构建失败,查看详细日志
+nx build auth-service --verbose
+```
+
 ---
 
 ## 💻 开发环境部署
 
-### Step 1: 准备项目
+开发环境支持两种部署方式:
+1. **本地 NX 运行** - 直接使用 NX 启动所有服务(推荐用于开发调试)
+2. **容器化部署** - 使用 Podman/Docker 运行完整技术栈(更接近生产环境)
+
+### 方式一: 本地 NX 运行(推荐)
+
+适用于日常开发和快速迭代。
+
+#### Step 1: 准备项目和依赖
+
+```bash
+# 1. 克隆项目（如果还没有）
+git clone https://github.com/your-org/repair.git
+cd repair
+
+# 2. 安装依赖
+bun install
+
+# 3. 验证 NX 安装
+nx --version
+
+# 4. 查看所有可用服务
+nx show projects
+```
+
+#### Step 2: 启动基础设施(PostgreSQL, Redis, MinIO)
+
+```bash
+# 进入基础设施配置目录
+cd infrastructure/podman
+
+# 启动 PostgreSQL
+podman-compose up -d postgres
+
+# 启动 Redis
+podman-compose up -d redis
+
+# 启动 MinIO(对象存储)
+podman-compose up -d minio
+
+# 验证服务启动
+podman ps
+
+# 等待服务就绪
+sleep 10
+```
+
+#### Step 3: 配置环境变量
+
+```bash
+# 返回项目根目录
+cd ../..
+
+# 创建 .env 文件(如果不存在)
+cat > .env << 'EOF'
+# 数据库配置
+DATABASE_URL=postgresql://postgres:postgres123@localhost:5432/repair
+
+# Redis 配置
+REDIS_URL=redis://:redis123@localhost:6379
+
+# Better Auth
+BETTER_AUTH_SECRET=your-32-char-secret-here-change-in-production
+BETTER_AUTH_URL=http://localhost:3001/api/auth
+
+# MinIO (S3-compatible)
+MINIO_ENDPOINT=http://localhost:9000
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin123
+
+# 服务端口配置
+AUTH_SERVICE_PORT=3001
+USER_SERVICE_PORT=3002
+ORDER_SERVICE_PORT=3003
+PAYMENT_SERVICE_PORT=3004
+MESSAGE_SERVICE_PORT=3005
+GATEWAY_PORT=3000
+EOF
+
+# 修改必要的配置
+nano .env
+```
+
+#### Step 4: 数据库初始化
+
+```bash
+# 运行数据库迁移
+bun run db:migrate
+
+# 或使用 Better Auth CLI
+bun run auth:setup
+```
+
+#### Step 5: 使用 NX 启动所有服务
+
+```bash
+# 启动所有服务(并行运行)
+nx run-many --target=serve --all --parallel=6
+
+# 输出示例:
+# ✔  nx run gateway:serve (ready in 1.2s)
+# ✔  nx run auth-service:serve (ready in 1.5s)
+# ✔  nx run user-service:serve (ready in 1.3s)
+# ✔  nx run order-service:serve (ready in 1.4s)
+# ✔  nx run payment-service:serve (ready in 1.6s)
+# ✔  nx run message-service:serve (ready in 1.5s)
+#
+# Successfully ran target serve for 6 projects
+
+# 或者在单独的终端窗口启动每个服务
+# 终端 1
+nx serve gateway
+
+# 终端 2
+nx serve auth-service
+
+# 终端 3
+nx serve user-service
+
+# 终端 4
+nx serve order-service
+
+# 终端 5
+nx serve payment-service
+
+# 终端 6
+nx serve message-service
+```
+
+#### Step 6: 访问服务
+
+```bash
+# 服务端点
+echo "
+✅ 开发环境启动成功!
+
+服务访问地址:
+🌐 API Gateway:     http://localhost:3000
+🔐 Auth Service:    http://localhost:3001
+👤 User Service:    http://localhost:3002
+📦 Order Service:   http://localhost:3003
+💰 Payment Service: http://localhost:3004
+📨 Message Service: http://localhost:3005
+
+基础设施:
+🐘 PostgreSQL:      localhost:5432
+🔴 Redis:          localhost:6379
+💾 MinIO Console:   http://localhost:9001
+
+API 文档:
+📖 Gateway Docs:    http://localhost:3000/docs
+📖 Auth Docs:       http://localhost:3001/docs
+📖 User Docs:       http://localhost:3002/docs
+"
+
+# 测试 API
+curl http://localhost:3000/health
+curl http://localhost:3001/api/auth/health
+curl http://localhost:3002/api/users/health
+```
+
+#### 开发调试技巧
+
+```bash
+# 1. 启动特定服务组
+# 只启动核心服务
+nx serve gateway & nx serve auth-service & nx serve user-service
+
+# 2. 监听模式(自动重启)
+# NX 默认支持 hot reload
+nx serve auth-service --watch
+
+# 3. 查看服务日志
+# 日志会实时显示在启动服务的终端
+
+# 4. 调试模式
+# 启用 Node.js inspector
+nx serve auth-service --inspect
+
+# 5. 运行测试
+nx test auth-service
+
+# 运行所有服务的测试
+nx run-many --target=test --all
+
+# 6. 代码检查
+nx lint auth-service
+
+# 7. 重启服务
+# Ctrl+C 停止服务后重新运行 nx serve
+```
+
+### 方式二: 容器化部署
+
+更接近生产环境,适合集成测试。
+
+#### Step 1: 准备项目
 
 ```bash
 # 1. 克隆项目（如果还没有）
@@ -303,6 +768,660 @@ echo "
 💾 MinIO:        http://localhost:9001 (minioadmin/minioadmin123)
 🌐 API Gateway:  https://localhost
 "
+```
+
+---
+
+## 🐳 Docker 多阶段构建
+
+利用 NX 和 Docker 多阶段构建,创建优化的生产镜像。
+
+### NX 优化的 Dockerfile
+
+为每个服务创建优化的 Dockerfile:
+
+```dockerfile
+# apps/auth-service/Dockerfile
+# Stage 1: NX Build Stage
+FROM imbios/bun-node:latest AS builder
+
+# 设置工作目录
+WORKDIR /app
+
+# 复制依赖文件
+COPY package.json bun.lock ./
+COPY nx.json tsconfig.base.json ./
+
+# 安装依赖(包含 devDependencies 用于构建)
+RUN bun install --frozen-lockfile
+
+# 复制源代码
+COPY apps/ apps/
+COPY libs/ libs/
+
+# 使用 NX 构建特定服务
+# 启用生产优化
+RUN NODE_ENV=production nx build auth-service --prod
+
+# Stage 2: Production Runtime Stage
+FROM imbios/bun-node:latest AS runtime
+
+# 设置工作目录
+WORKDIR /app
+
+# 设置环境变量
+ENV NODE_ENV=production
+ENV PORT=3001
+
+# 创建非 root 用户
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 bunuser
+
+# 仅复制生产依赖
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/bun.lock ./
+RUN bun install --production --frozen-lockfile
+
+# 复制构建产物
+COPY --from=builder --chown=bunuser:nodejs /app/dist/apps/auth-service ./
+
+# 切换到非 root 用户
+USER bunuser
+
+# 暴露端口
+EXPOSE 3001
+
+# 健康检查
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:3001/health || exit 1
+
+# 启动应用
+CMD ["bun", "run", "main.js"]
+```
+
+### 使用 Docker Compose 构建所有服务
+
+```yaml
+# infrastructure/docker-compose.build.yml
+version: '3.9'
+
+services:
+  auth-service:
+    build:
+      context: ../..
+      dockerfile: apps/auth-service/Dockerfile
+      args:
+        NODE_ENV: production
+    image: repair/auth-service:latest
+
+  user-service:
+    build:
+      context: ../..
+      dockerfile: apps/user-service/Dockerfile
+    image: repair/user-service:latest
+
+  order-service:
+    build:
+      context: ../..
+      dockerfile: apps/order-service/Dockerfile
+    image: repair/order-service:latest
+
+  payment-service:
+    build:
+      context: ../..
+      dockerfile: apps/payment-service/Dockerfile
+    image: repair/payment-service:latest
+
+  message-service:
+    build:
+      context: ../..
+      dockerfile: apps/message-service/Dockerfile
+    image: repair/message-service:latest
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: apps/gateway/Dockerfile
+    image: repair/gateway:latest
+```
+
+### 构建 Docker 镜像
+
+```bash
+# 1. 使用 Docker Compose 构建所有服务
+cd infrastructure/podman
+docker-compose -f docker-compose.build.yml build
+
+# 2. 或单独构建每个服务
+docker build -f apps/auth-service/Dockerfile -t repair/auth-service:latest .
+
+# 3. 使用 NX 执行器构建(如果配置了)
+nx docker-build auth-service
+
+# 4. 并行构建所有服务
+nx affected --target=docker-build --parallel=6
+
+# 5. 查看构建的镜像
+docker images | grep repair
+
+# 输出示例:
+# repair/auth-service     latest    abc123    2 minutes ago   150MB
+# repair/user-service     latest    def456    2 minutes ago   145MB
+# repair/order-service    latest    ghi789    2 minutes ago   160MB
+# repair/payment-service  latest    jkl012    2 minutes ago   155MB
+# repair/message-service  latest    mno345    2 minutes ago   140MB
+# repair/gateway          latest    pqr678    2 minutes ago   130MB
+```
+
+### 优化镜像大小
+
+```dockerfile
+# 使用更小的基础镜像
+FROM imbios/bun-node:alpine AS runtime
+
+# 多阶段构建,仅复制必要文件
+COPY --from=builder /app/dist/apps/auth-service/main.js ./main.js
+
+# 移除开发依赖
+RUN bun install --production
+
+# 清理缓存
+RUN rm -rf ~/.bun/cache
+
+# 使用 .dockerignore 排除不必要文件
+# .dockerignore 内容:
+# node_modules
+# dist
+# .nx
+# .git
+# *.md
+# .env*
+```
+
+### 推送镜像到 Registry
+
+```bash
+# 1. 登录到 Docker Registry
+docker login registry.example.com
+
+# 2. 标记镜像
+docker tag repair/auth-service:latest registry.example.com/repair/auth-service:v1.0.0
+docker tag repair/auth-service:latest registry.example.com/repair/auth-service:latest
+
+# 3. 推送镜像
+docker push registry.example.com/repair/auth-service:v1.0.0
+docker push registry.example.com/repair/auth-service:latest
+
+# 4. 批量推送所有服务
+for service in auth-service user-service order-service payment-service message-service gateway; do
+  docker tag repair/$service:latest registry.example.com/repair/$service:latest
+  docker push registry.example.com/repair/$service:latest
+done
+```
+
+---
+
+## 🏢 三服务器部署架构
+
+将 5 个微服务部署到 3 台服务器上,实现高可用和负载均衡。
+
+### 架构概览
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        Load Balancer (外部)                      │
+│                     (可选: Cloudflare, AWS ELB)                  │
+└────────────────────────────────┬────────────────────────────────┘
+                                 │
+                ┌────────────────┼────────────────┐
+                │                │                │
+        ┌───────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐
+        │   Server 1    │ │  Server 2    │ │  Server 3   │
+        │  Gateway &    │ │  Business    │ │  Data &     │
+        │  Storage      │ │  Services    │ │  Message    │
+        └───────────────┘ └──────────────┘ └─────────────┘
+```
+
+### Server 1: Gateway & Storage 层
+
+**角色**: 入口网关、负载均衡、对象存储、服务发现
+
+```yaml
+服务列表:
+  网关层:
+    - Traefik (2 实例)           # API 网关 + 负载均衡
+      * 端口: 80, 443, 8080
+      * 角色: 反向代理、SSL 终止、路由
+
+  存储层:
+    - MinIO                      # S3 兼容对象存储
+      * 端口: 9000, 9001
+      * 用途: 文件存储、数据库备份
+
+  缓存层:
+    - Redis Master               # 主缓存节点
+      * 端口: 6379
+      * 角色: 会话存储、缓存
+    - Redis Sentinel (3 实例)    # 哨兵节点
+      * 端口: 26379
+      * 角色: 故障检测、自动切换
+
+  服务发现:
+    - etcd                       # 分布式配置
+      * 端口: 2379, 2380
+      * 角色: 服务注册、配置中心
+
+资源配置:
+  CPU: 7 核心
+  内存: 12GB RAM
+  磁盘: 200GB SSD
+  网络: 1Gbps
+
+端口映射:
+  80/tcp    -> Traefik HTTP
+  443/tcp   -> Traefik HTTPS
+  8080/tcp  -> Traefik Dashboard
+  9000/tcp  -> MinIO API
+  9001/tcp  -> MinIO Console
+  6379/tcp  -> Redis
+```
+
+### Server 2: Business Services 层
+
+**角色**: 核心业务服务、主数据库、消息队列
+
+```yaml
+服务列表:
+  业务服务(每个服务 2 实例):
+    - Auth Service (x2)          # 认证授权服务
+      * 端口: 3001, 3011
+      * 数据库: PostgreSQL Primary
+
+    - User Service (x2)          # 用户管理服务
+      * 端口: 3002, 3012
+      * 数据库: PostgreSQL Primary
+
+    - Order Service (x2)         # 订单管理服务
+      * 端口: 3003, 3013
+      * 数据库: PostgreSQL Primary
+
+    - Payment Service (x2)       # 支付服务
+      * 端口: 3004, 3014
+      * 数据库: PostgreSQL Primary
+
+  数据库层:
+    - PostgreSQL Primary         # 主数据库
+      * 端口: 5432
+      * 角色: 读写、流复制源
+      * 连接池: PgBouncer
+
+    - PgBouncer                  # 连接池
+      * 端口: 6432
+      * 最大连接: 500
+
+  消息队列:
+    - BullMQ Worker              # 异步任务处理
+      * 连接: Redis
+      * 队列: email, notification, export
+
+资源配置:
+  CPU: 8 核心
+  内存: 15GB RAM
+  磁盘: 250GB SSD
+  网络: 1Gbps
+
+服务分布:
+  Auth:    2 实例 (1GB each)
+  User:    2 实例 (1GB each)
+  Order:   2 实例 (1.5GB each)
+  Payment: 2 实例 (1.5GB each)
+  Postgres: 5GB
+  其他:    2GB
+```
+
+### Server 3: Data & Message 层
+
+**角色**: 数据副本、消息服务、监控告警
+
+```yaml
+服务列表:
+  业务服务:
+    - Message Service (x2)       # 消息通知服务
+      * 端口: 3005, 3015
+      * 功能: 邮件、短信、推送
+
+  数据库层:
+    - PostgreSQL Replica         # 从数据库
+      * 端口: 5433
+      * 角色: 只读、故障切换备用
+      * 延迟: < 1秒
+
+    - WAL-G                      # 备份工具
+      * 定时备份到 MinIO
+      * 保留策略: 7 天全量 + 30 天增量
+
+  缓存层:
+    - Redis Replica              # Redis 从节点
+      * 端口: 6380
+      * 角色: 只读、故障切换备用
+
+  监控层:
+    - Prometheus                 # 指标收集
+      * 端口: 9090
+      * 采集间隔: 15s
+      * 保留时间: 30 天
+
+    - Grafana                    # 可视化监控
+      * 端口: 3030
+      * 仪表盘: 数据库、服务、系统
+
+    - Alertmanager               # 告警管理
+      * 端口: 9093
+      * 通知渠道: 邮件、钉钉
+
+资源配置:
+  CPU: 8 核心
+  内存: 15GB RAM
+  磁盘: 300GB SSD (含备份)
+  网络: 1Gbps
+
+资源分布:
+  PostgreSQL Replica: 4GB
+  Prometheus:         3GB
+  Grafana:           2GB
+  Message Service:    2GB (2x1GB)
+  Redis Replica:     2GB
+  其他:              2GB
+```
+
+### 服务间通信拓扑
+
+```
+Server 1 (Gateway)
+  ├─> Traefik ──┬─> Server 2: Auth Service (3001, 3011)
+  │             ├─> Server 2: User Service (3002, 3012)
+  │             ├─> Server 2: Order Service (3003, 3013)
+  │             ├─> Server 2: Payment Service (3004, 3014)
+  │             └─> Server 3: Message Service (3005, 3015)
+  │
+  ├─> Redis Master <─> Server 3: Redis Replica
+  ├─> MinIO <── Server 2/3: 数据库备份
+  └─> etcd
+
+Server 2 (Business)
+  ├─> PostgreSQL Primary <─> Server 3: PostgreSQL Replica
+  ├─> PgBouncer ──> PostgreSQL Primary
+  └─> BullMQ ──> Server 1: Redis Master
+
+Server 3 (Data & Message)
+  ├─> Prometheus ──> 所有服务 (metrics)
+  ├─> Grafana ──> Prometheus
+  └─> WAL-G ──> Server 1: MinIO
+```
+
+### 高可用策略
+
+```yaml
+数据库 HA:
+  - 主从复制 (Server 2 -> Server 3)
+  - Patroni 自动故障转移
+  - PgBouncer 连接池故障转移
+  - 备份保留: 7 天全量 + 30 天增量
+
+缓存 HA:
+  - Redis 主从复制 (Server 1 -> Server 3)
+  - Sentinel 自动故障检测 (3 节点)
+  - 30 秒内自动切换
+
+服务 HA:
+  - 每个服务 2 实例
+  - Traefik 健康检查 (10s 间隔)
+  - 自动剔除不健康实例
+  - 滚动更新策略
+
+网关 HA:
+  - Traefik 2 实例
+  - keepalived VIP (可选)
+  - 外部负载均衡器
+```
+
+---
+
+## 📜 部署脚本
+
+自动化 NX 驱动的部署流程。
+
+### 完整部署脚本
+
+```bash
+#!/bin/bash
+# deploy.sh - NX-powered automated deployment script
+
+set -e  # 遇到错误立即退出
+
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# 日志函数
+log_info() {
+    echo -e "${GREEN}[INFO]${NC} $1"
+}
+
+log_warn() {
+    echo -e "${YELLOW}[WARN]${NC} $1"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# 检查依赖
+check_dependencies() {
+    log_info "检查依赖..."
+
+    command -v nx >/dev/null 2>&1 || { log_error "NX CLI 未安装"; exit 1; }
+    command -v docker >/dev/null 2>&1 || { log_error "Docker 未安装"; exit 1; }
+    command -v git >/dev/null 2>&1 || { log_error "Git 未安装"; exit 1; }
+
+    log_info "依赖检查通过"
+}
+
+# 构建受影响的服务
+build_affected() {
+    log_info "构建受影响的服务..."
+
+    # 基于 main 分支检测变化
+    AFFECTED=$(nx show projects --affected --base=origin/main)
+
+    if [ -z "$AFFECTED" ]; then
+        log_warn "没有受影响的服务需要构建"
+        return 0
+    fi
+
+    log_info "受影响的服务: $AFFECTED"
+
+    # 并行构建
+    nx affected --target=build --base=origin/main --parallel=6
+
+    log_info "构建完成"
+}
+
+# 构建 Docker 镜像
+build_docker_images() {
+    log_info "构建 Docker 镜像..."
+
+    # 获取版本号
+    VERSION=$(git describe --tags --always --dirty)
+    TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+
+    # 为受影响的服务构建镜像
+    for service in auth-service user-service order-service payment-service message-service gateway; do
+        if nx show projects --affected --base=origin/main | grep -q "$service"; then
+            log_info "构建 $service 镜像..."
+            docker build \
+                -f apps/$service/Dockerfile \
+                -t repair/$service:$VERSION \
+                -t repair/$service:latest \
+                --build-arg BUILD_DATE=$TIMESTAMP \
+                --build-arg VERSION=$VERSION \
+                .
+        else
+            log_info "跳过 $service (未受影响)"
+        fi
+    done
+
+    log_info "Docker 镜像构建完成"
+}
+
+# 推送镜像到 Registry
+push_images() {
+    local registry=${1:-"registry.example.com"}
+
+    log_info "推送镜像到 $registry..."
+
+    VERSION=$(git describe --tags --always --dirty)
+
+    for service in auth-service user-service order-service payment-service message-service gateway; do
+        if docker images | grep -q "repair/$service"; then
+            log_info "推送 $service..."
+            docker tag repair/$service:latest $registry/repair/$service:$VERSION
+            docker tag repair/$service:latest $registry/repair/$service:latest
+            docker push $registry/repair/$service:$VERSION
+            docker push $registry/repair/$service:latest
+        fi
+    done
+
+    log_info "镜像推送完成"
+}
+
+# 部署到服务器
+deploy_to_servers() {
+    log_info "开始部署..."
+
+    # 使用 docker-compose 部署
+    cd infrastructure/podman
+
+    # 拉取最新镜像
+    docker-compose pull
+
+    # 滚动更新
+    docker-compose up -d --force-recreate --no-deps
+
+    log_info "部署完成"
+}
+
+# 健康检查
+health_check() {
+    log_info "执行健康检查..."
+
+    local max_attempts=30
+    local attempt=0
+
+    services=("auth-service:3001" "user-service:3002" "order-service:3003" \
+              "payment-service:3004" "message-service:3005" "gateway:3000")
+
+    for service_port in "${services[@]}"; do
+        IFS=':' read -r service port <<< "$service_port"
+        attempt=0
+
+        while [ $attempt -lt $max_attempts ]; do
+            if curl -sf http://localhost:$port/health > /dev/null; then
+                log_info "$service 健康检查通过"
+                break
+            fi
+
+            attempt=$((attempt + 1))
+            log_warn "$service 健康检查失败 (尝试 $attempt/$max_attempts)"
+            sleep 2
+        done
+
+        if [ $attempt -eq $max_attempts ]; then
+            log_error "$service 健康检查失败"
+            return 1
+        fi
+    done
+
+    log_info "所有服务健康检查通过"
+}
+
+# 回滚
+rollback() {
+    log_warn "开始回滚..."
+
+    cd infrastructure/podman
+    docker-compose down
+
+    # 恢复上一个版本
+    PREVIOUS_VERSION=$(git describe --tags --abbrev=0 HEAD^)
+
+    for service in auth-service user-service order-service payment-service message-service gateway; do
+        docker pull registry.example.com/repair/$service:$PREVIOUS_VERSION
+        docker tag registry.example.com/repair/$service:$PREVIOUS_VERSION repair/$service:latest
+    done
+
+    docker-compose up -d
+
+    log_info "回滚完成"
+}
+
+# 主流程
+main() {
+    local environment=${1:-"staging"}
+    local registry=${2:-"registry.example.com"}
+
+    log_info "开始部署流程 (环境: $environment)"
+
+    # 1. 检查依赖
+    check_dependencies
+
+    # 2. 构建受影响的服务
+    build_affected
+
+    # 3. 构建 Docker 镜像
+    build_docker_images
+
+    # 4. 推送镜像
+    if [ "$environment" != "local" ]; then
+        push_images "$registry"
+    fi
+
+    # 5. 部署
+    deploy_to_servers
+
+    # 6. 健康检查
+    if health_check; then
+        log_info "部署成功!"
+    else
+        log_error "健康检查失败,开始回滚..."
+        rollback
+        exit 1
+    fi
+}
+
+# 执行主流程
+main "$@"
+```
+
+### 使用部署脚本
+
+```bash
+# 1. 赋予执行权限
+chmod +x scripts/deploy.sh
+
+# 2. 部署到测试环境
+./scripts/deploy.sh staging
+
+# 3. 部署到生产环境
+./scripts/deploy.sh production registry.example.com
+
+# 4. 本地部署(不推送镜像)
+./scripts/deploy.sh local
+
+# 5. 查看部署日志
+tail -f deployment.log
 ```
 
 ---
@@ -510,6 +1629,171 @@ podman compose logs -f
 
 ## ✅ 验证与测试
 
+### NX 构建验证
+
+在部署前,必须验证所有服务都已成功构建。
+
+```bash
+# 1. 验证所有服务构建成功
+ls -la dist/apps/
+
+# 应该看到 6 个服务目录:
+# auth-service/
+# user-service/
+# order-service/
+# payment-service/
+# message-service/
+# gateway/
+
+# 2. 检查每个服务的构建产物
+for service in auth-service user-service order-service payment-service message-service gateway; do
+  echo "验证 $service..."
+  if [ -f "dist/apps/$service/main.js" ]; then
+    echo "  ✓ main.js 存在"
+    # 检查文件大小
+    size=$(du -h "dist/apps/$service/main.js" | cut -f1)
+    echo "  📦 大小: $size"
+  else
+    echo "  ✗ main.js 缺失"
+    exit 1
+  fi
+done
+
+# 3. 验证 NX 缓存状态
+nx show cache
+
+# 输出示例:
+# Cache size: 1.2 GB
+# Hit rate: 87%
+# Cached tasks: 156
+
+# 4. 查看最近的构建历史
+nx show projects --with-target=build
+
+# 5. 测试运行构建产物
+cd dist/apps/auth-service
+bun run main.js &
+sleep 5
+curl http://localhost:3001/health
+kill $!
+```
+
+### 服务健康检查
+
+验证所有微服务正常运行。
+
+```bash
+# 1. 检查所有服务健康端点
+services=(
+  "gateway:3000"
+  "auth-service:3001"
+  "user-service:3002"
+  "order-service:3003"
+  "payment-service:3004"
+  "message-service:3005"
+)
+
+for service_port in "${services[@]}"; do
+  IFS=':' read -r service port <<< "$service_port"
+  echo "检查 $service..."
+
+  if curl -sf http://localhost:$port/health > /dev/null; then
+    echo "  ✓ $service 健康"
+  else
+    echo "  ✗ $service 不健康"
+  fi
+done
+
+# 2. 检查服务响应时间
+for service_port in "${services[@]}"; do
+  IFS=':' read -r service port <<< "$service_port"
+  response_time=$(curl -w "%{time_total}" -sf -o /dev/null http://localhost:$port/health)
+  echo "$service: ${response_time}s"
+done
+
+# 3. 验证服务间通信
+# 通过 Gateway 访问其他服务
+curl http://localhost:3000/api/auth/health
+curl http://localhost:3000/api/users/health
+curl http://localhost:3000/api/orders/health
+curl http://localhost:3000/api/payments/health
+curl http://localhost:3000/api/messages/health
+
+# 4. 检查服务日志(无错误)
+# 如果使用 nx serve 启动,日志会在终端显示
+# 如果使用容器,检查容器日志
+podman logs auth-service --tail=50 | grep -i error
+```
+
+### MinIO 连接测试
+
+验证对象存储服务可用。
+
+```bash
+# 1. 检查 MinIO 健康状态
+curl -f http://localhost:9000/minio/health/live && echo "✓ MinIO 正常"
+
+# 2. 使用 mc 客户端测试
+# 安装 mc (MinIO Client)
+# macOS: brew install minio/stable/mc
+# Linux: wget https://dl.min.io/client/mc/release/linux-amd64/mc
+
+# 配置 mc
+mc alias set local http://localhost:9000 minioadmin minioadmin123
+
+# 列出 buckets
+mc ls local/
+
+# 创建测试 bucket
+mc mb local/test-bucket
+
+# 上传测试文件
+echo "test content" > test.txt
+mc cp test.txt local/test-bucket/
+
+# 下载测试文件
+mc cp local/test-bucket/test.txt downloaded.txt
+
+# 验证内容
+cat downloaded.txt
+
+# 清理
+rm test.txt downloaded.txt
+mc rb local/test-bucket --force
+
+# 3. 验证数据库备份可以上传到 MinIO
+# 这将在 WAL-G 配置中自动测试
+```
+
+### BullMQ 队列连接测试
+
+验证消息队列正常工作。
+
+```bash
+# 1. 使用 Redis CLI 检查队列
+redis-cli -h localhost -p 6379 -a redis123 --no-auth-warning
+
+# 查看所有队列键
+KEYS bullmq:*
+
+# 查看特定队列长度
+LLEN bullmq:email:wait
+LLEN bullmq:notification:wait
+LLEN bullmq:export:wait
+
+# 2. 通过 API 测试队列(如果有测试端点)
+curl -X POST http://localhost:3005/api/messages/test-queue \
+  -H "Content-Type: application/json" \
+  -d '{"type":"email","to":"test@example.com","subject":"Test"}'
+
+# 3. 监控队列处理
+# 查看 BullMQ Worker 日志
+podman logs bullmq-worker -f
+
+# 4. 检查队列监控界面(如果配置了 Bull Board)
+curl http://localhost:3005/admin/queues
+```
+
 ### 数据库集群验证
 
 ```bash
@@ -648,7 +1932,161 @@ curl -k https://localhost/api/users
 
 ## 🔧 故障排查
 
-### 常见问题
+### NX 相关问题
+
+#### 1. NX 构建缓存问题
+
+**症状**: 构建失败或产生意外结果,缓存可能已损坏
+
+**排查**:
+```bash
+# 查看 NX 缓存目录
+ls -la .nx/cache/
+
+# 检查缓存大小
+du -sh .nx/cache/
+
+# 解决: 清理 NX 缓存
+nx reset
+
+# 验证缓存已清空
+ls -la .nx/cache/
+
+# 重新构建
+nx build auth-service
+```
+
+#### 2. NX 依赖图错误
+
+**症状**: NX 无法正确检测服务依赖关系
+
+**排查**:
+```bash
+# 查看依赖图
+nx graph
+
+# 检查项目配置
+cat nx.json
+cat apps/auth-service/project.json
+
+# 常见原因:
+# - tsconfig.json 配置错误
+# - 项目路径映射错误
+# - 循环依赖
+
+# 解决: 重新生成依赖图
+rm -rf .nx/cache
+nx graph
+
+# 检查是否有循环依赖
+nx affected:graph --base=HEAD~1
+```
+
+#### 3. NX 构建内存不足
+
+**症状**: 构建时内存耗尽,进程被杀死
+
+**排查**:
+```bash
+# 查看系统内存
+free -h
+
+# 解决方法 1: 减少并行构建数
+nx run-many --target=build --all --parallel=2
+
+# 解决方法 2: 增加 Node.js 内存限制
+export NODE_OPTIONS="--max-old-space-size=4096"
+nx build auth-service
+
+# 解决方法 3: 逐个构建服务
+for service in auth-service user-service order-service payment-service message-service gateway; do
+  nx build $service
+done
+```
+
+#### 4. 服务启动失败
+
+**症状**: `nx serve` 启动服务时失败
+
+**排查**:
+```bash
+# 查看详细错误信息
+nx serve auth-service --verbose
+
+# 常见原因:
+# - 端口被占用
+# - 环境变量未配置
+# - 依赖未安装
+# - 数据库连接失败
+
+# 检查端口占用
+lsof -i :3001
+
+# 杀死占用端口的进程
+kill -9 $(lsof -ti:3001)
+
+# 检查环境变量
+cat .env
+
+# 重新安装依赖
+rm -rf node_modules
+bun install
+
+# 检查数据库连接
+psql -h localhost -U postgres -d repair -c "SELECT 1;"
+```
+
+#### 5. 服务间通信错误
+
+**症状**: 一个服务无法调用另一个服务
+
+**排查**:
+```bash
+# 检查所有服务是否运行
+ps aux | grep "nx serve"
+
+# 测试服务端点
+curl http://localhost:3001/health
+curl http://localhost:3002/health
+
+# 检查网络连接
+netstat -an | grep LISTEN | grep "300[0-5]"
+
+# 检查服务配置
+# 确保服务 URL 正确配置
+cat apps/gateway/src/config.ts
+
+# 查看服务日志
+# 日志会在启动 nx serve 的终端显示
+```
+
+#### 6. 构建产物缺失
+
+**症状**: `dist/apps/` 目录中缺少服务
+
+**排查**:
+```bash
+# 检查构建是否成功
+nx build auth-service --verbose
+
+# 查看构建日志中的错误
+# 常见原因:
+# - TypeScript 编译错误
+# - 缺少依赖
+# - 配置文件错误
+
+# 检查项目配置
+cat apps/auth-service/project.json
+
+# 验证 tsconfig
+npx tsc --project apps/auth-service/tsconfig.json --noEmit
+
+# 清理并重新构建
+rm -rf dist/apps/auth-service
+nx build auth-service
+```
+
+### 基础设施问题
 
 #### 1. etcd 集群启动失败
 

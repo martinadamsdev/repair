@@ -1,7 +1,7 @@
 # 01 - 生产级微服务架构设计详解
 
-> **版本**: 2.0.0
-> **架构**: 一主两从 PostgreSQL + Patroni + HAProxy + PgBouncer + Redis + Traefik
+> **版本**: 3.0.0
+> **架构**: 5 微服务 + Traefik API Gateway + NX Monorepo + PostgreSQL HA + MinIO + BullMQ
 > **最后更新**: 2025-11-12
 
 ---
@@ -481,49 +481,813 @@ HAProxy:
 
 ---
 
+#### 🔟 NX (Monorepo 管理)
+
+**选择理由**:
+- ✅ **智能增量构建**: 仅构建变更的项目 (70%+ 速度提升)
+- ✅ **依赖图可视化**: 自动分析项目依赖关系
+- ✅ **代码共享和复用**: 统一管理共享库
+- ✅ **统一工具链**: 一致的构建、测试、部署流程
+- ✅ **强大的缓存机制**: 本地和远程缓存支持
+
+**对比 Lerna/Turborepo**:
+| 特性 | NX | Lerna | Turborepo |
+|------|----|----|----------|
+| **增量构建** | ✅ 智能检测 | ❌ 无 | ✅ 基础支持 |
+| **依赖图分析** | ✅ 完整可视化 | ⚠️ 简单 | ⚠️ 基础 |
+| **代码生成器** | ✅ 内置模板 | ❌ 无 | ❌ 无 |
+| **影响分析** | ✅ 精确到文件 | ❌ 无 | ⚠️ 包级别 |
+| **生态成熟度** | ✅ 企业级 | ✅ 成熟 | ⚠️ 较新 |
+| **学习曲线** | ⚠️ 中等 | ✅ 简单 | ✅ 简单 |
+| **远程缓存** | ✅ Nx Cloud | ❌ 无 | ✅ Vercel |
+| **插件生态** | ✅ 丰富 | ⚠️ 有限 | ⚠️ 有限 |
+
+**NX Monorepo 结构**:
+```
+repair/
+├── apps/                    # 应用层 (独立部署的微服务)
+│   ├── gateway/            # API 网关服务
+│   ├── auth/               # 认证服务
+│   ├── user/               # 用户服务
+│   ├── order/              # 订单服务
+│   ├── payment/            # 支付服务
+│   └── message/            # 消息服务
+├── libs/                    # 共享库
+│   ├── shared/             # 通用工具
+│   │   ├── types/          # TypeScript 类型定义
+│   │   ├── utils/          # 工具函数
+│   │   └── constants/      # 常量
+│   ├── database/           # 数据库层
+│   │   ├── schema/         # Drizzle Schema
+│   │   └── migrations/     # 数据库迁移
+│   ├── auth/               # 认证库
+│   │   ├── guards/         # 认证守卫
+│   │   └── decorators/     # 装饰器
+│   └── queue/              # 队列库
+│       ├── jobs/           # 任务定义
+│       └── processors/     # 任务处理器
+└── nx.json                 # NX 配置
+```
+
+**NX 核心能力**:
+```bash
+# 1. 智能增量构建
+nx build user           # 仅构建 user 服务及其依赖
+nx affected:build       # 仅构建受影响的项目
+
+# 2. 并行任务执行
+nx run-many --target=test --all --parallel=3
+
+# 3. 依赖图可视化
+nx graph                # 查看项目依赖关系
+
+# 4. 代码生成
+nx g @nx/elysia:app order    # 生成新微服务
+nx g @nx/js:lib shared-utils # 生成共享库
+
+# 5. 影响分析
+nx affected:apps        # 查看受影响的应用
+nx affected:libs        # 查看受影响的库
+```
+
+**缓存优化**:
+```json
+// nx.json
+{
+  "tasksRunnerOptions": {
+    "default": {
+      "runner": "nx/tasks-runners/default",
+      "options": {
+        "cacheableOperations": ["build", "test", "lint"],
+        "parallel": 3,
+        "cacheDirectory": "node_modules/.cache/nx"
+      }
+    }
+  }
+}
+```
+
+---
+
+#### 1️⃣1️⃣ MinIO (对象存储)
+
+**选择理由**:
+- ✅ **S3 兼容 API**: 无需修改代码即可迁移
+- ✅ **自托管部署**: 完全控制，无厂商锁定
+- ✅ **高性能**: 单节点 >100GB/s 吞吐
+- ✅ **支持分布式**: 纠删码 (Erasure Coding) 数据保护
+- ✅ **企业级特性**: 加密、版本控制、生命周期策略
+
+**对比 AWS S3/阿里云 OSS**:
+| 特性 | MinIO | AWS S3 | 阿里云 OSS |
+|------|-------|--------|-----------|
+| **成本** | 免费 (自建) | 按量付费 ($0.023/GB/月) | 按量付费 (¥0.12/GB/月) |
+| **API 兼容性** | S3 兼容 | S3 原生 | OSS API (可兼容 S3) |
+| **部署灵活性** | ✅ 完全控制 | ❌ 云端托管 | ❌ 云端托管 |
+| **运维成本** | 需要自维护 | 无需维护 | 无需维护 |
+| **性能** | ✅ 极高 (本地) | ⚠️ 依赖网络 | ⚠️ 依赖网络 |
+| **数据主权** | ✅ 完全掌控 | ❌ 存储在云端 | ❌ 存储在云端 |
+| **扩展性** | ✅ 横向扩展 | ✅ 无限 | ✅ 无限 |
+| **加密** | ✅ 支持 | ✅ 支持 | ✅ 支持 |
+
+**MinIO 使用场景**:
+```
+1. 备份存储:
+   - PostgreSQL WAL 归档
+   - 全量备份文件
+   - 配置文件备份
+
+2. 静态资源:
+   - 用户头像
+   - 订单附件
+   - 系统日志
+
+3. 数据湖:
+   - 原始日志文件
+   - 数据导出
+   - 归档数据
+
+4. 应用存储:
+   - 文件上传
+   - 媒体文件
+   - 临时文件
+```
+
+**MinIO 架构模式**:
+```
+单节点模式 (开发):
+  - 1 节点
+  - 无冗余
+  - 简单快速
+
+分布式模式 (生产):
+  - 4+ 节点 (偶数)
+  - 纠删码保护 (可容忍 N/2 节点故障)
+  - 数据自动平衡
+
+示例配置:
+  4 节点 × 4 磁盘 = 16 驱动器
+  - 可用空间: 50% (纠删码)
+  - 可容忍: 2 节点同时故障
+```
+
+**MinIO 性能优化**:
+```yaml
+# 环境变量配置
+MINIO_ROOT_USER: admin
+MINIO_ROOT_PASSWORD: strongpassword
+MINIO_STORAGE_CLASS_STANDARD: EC:2  # 纠删码 2:2
+MINIO_CACHE_DRIVES: /mnt/cache      # SSD 缓存
+MINIO_CACHE_QUOTA: 80               # 缓存 80%
+
+# 生命周期策略
+- 30 天后归档到低频存储
+- 90 天后删除临时文件
+- 1 年后深度归档
+```
+
+---
+
+#### 1️⃣2️⃣ BullMQ (消息队列)
+
+**选择理由**:
+- ✅ **基于 Redis**: 无需额外组件，运维简单
+- ✅ **强大的重试机制**: 指数退避、死信队列
+- ✅ **延迟队列**: 支持延时任务
+- ✅ **优先级队列**: 任务优先级控制
+- ✅ **TypeScript 原生支持**: 类型安全
+
+**对比 RabbitMQ/Kafka**:
+| 特性 | BullMQ | RabbitMQ | Kafka |
+|------|--------|----------|-------|
+| **部署复杂度** | ⭐ 简单 | ⭐⭐⭐ 中等 | ⭐⭐⭐⭐ 复杂 |
+| **依赖** | Redis | 独立服务 | ZooKeeper/KRaft |
+| **吞吐量** | ~10k msg/s | ~50k msg/s | ~1M msg/s |
+| **延迟** | ~5ms | ~10ms | ~20ms |
+| **持久化** | Redis AOF | 磁盘 | 磁盘 (分段) |
+| **消息顺序** | ✅ FIFO | ✅ 支持 | ✅ 分区内有序 |
+| **重试机制** | ✅ 内置 | ⚠️ 需自实现 | ❌ 无 |
+| **优先级队列** | ✅ 支持 | ✅ 支持 | ❌ 无 |
+| **延迟队列** | ✅ 原生 | ⚠️ 插件 | ❌ 无 |
+| **适用场景** | 异步任务 | 消息队列 | 事件流/日志 |
+| **学习曲线** | ✅ 简单 | ⚠️ 中等 | ⚠️ 陡峭 |
+
+**BullMQ 使用场景**:
+```typescript
+// 1. 异步任务 (邮件发送)
+import { Queue, Worker } from 'bullmq';
+
+const emailQueue = new Queue('email', {
+  connection: { host: 'redis', port: 6379 }
+});
+
+// 添加任务
+await emailQueue.add('welcome', {
+  to: 'user@example.com',
+  subject: '欢迎注册'
+});
+
+// 处理任务
+const worker = new Worker('email', async (job) => {
+  await sendEmail(job.data);
+}, { connection: { host: 'redis', port: 6379 } });
+
+// 2. 延迟任务 (订单超时取消)
+await orderQueue.add('cancel', { orderId: 123 }, {
+  delay: 30 * 60 * 1000  // 30 分钟后执行
+});
+
+// 3. 优先级队列 (VIP 用户优先)
+await queue.add('process', { userId: 1 }, { priority: 1 });  // 高优先级
+await queue.add('process', { userId: 2 }, { priority: 10 }); // 低优先级
+
+// 4. 重试机制
+await queue.add('task', data, {
+  attempts: 3,                    // 最多重试 3 次
+  backoff: {
+    type: 'exponential',          // 指数退避
+    delay: 1000                   // 初始延迟 1 秒
+  }
+});
+```
+
+**BullMQ 高级特性**:
+```typescript
+// 1. 任务进度跟踪
+worker.on('progress', (job, progress) => {
+  console.log(`Job ${job.id}: ${progress}%`);
+});
+
+// 2. 速率限制
+const queue = new Queue('limited', {
+  limiter: {
+    max: 10,           // 每 5 秒最多 10 个任务
+    duration: 5000
+  }
+});
+
+// 3. 任务事件监听
+queue.on('completed', (job) => {
+  console.log(`Job ${job.id} completed`);
+});
+
+queue.on('failed', (job, err) => {
+  console.error(`Job ${job.id} failed:`, err);
+});
+
+// 4. 批量处理
+const worker = new Worker('batch', async (job) => {
+  const batch = await job.data.items;
+  return Promise.all(batch.map(processItem));
+}, {
+  concurrency: 5  // 并发处理 5 个任务
+});
+```
+
+**BullMQ 监控面板**:
+```bash
+# 使用 Bull Board 监控队列
+npm install @bull-board/express @bull-board/api
+
+# 集成到 Express/Elysia
+import { createBullBoard } from '@bull-board/api';
+import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
+import { ExpressAdapter } from '@bull-board/express';
+
+const serverAdapter = new ExpressAdapter();
+createBullBoard({
+  queues: [
+    new BullMQAdapter(emailQueue),
+    new BullMQAdapter(orderQueue)
+  ],
+  serverAdapter
+});
+
+// 访问 http://localhost:3000/admin/queues
+```
+
+---
+
 ## 🏗️ 详细架构设计
 
-### 三层架构模型
+### 微服务拆分策略
+
+基于 **领域驱动设计 (DDD)** 原则，将系统拆分为 6 个核心微服务：
+
+#### 1️⃣ 服务边界定义
+
+| 服务 | 职责 | 核心实体 | 对外 API |
+|------|------|---------|---------|
+| **Gateway** | API 聚合、路由、认证前置 | 无 | 所有公开接口 |
+| **Auth** | 身份认证、授权、会话管理 | User, Session, Token | `/auth/*` |
+| **User** | 用户信息、资料、偏好设置 | UserProfile, Settings | `/users/*` |
+| **Order** | 订单管理、工单处理 | Order, WorkOrder | `/orders/*` |
+| **Payment** | 支付、退款、账单 | Payment, Invoice | `/payments/*` |
+| **Message** | 通知、邮件、站内信 | Notification, Email | `/messages/*` |
+
+#### 2️⃣ 服务拆分原则
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                      接入层 (Gateway)                        │
-│  ┌──────────┐   ┌──────────┐   ┌──────────┐                │
-│  │ Traefik  │   │  HTTPS   │   │   CORS   │                │
-│  │  (网关)  │   │ (TLS 1.3)│   │  限流    │                │
-│  └──────────┘   └──────────┘   └──────────┘                │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-┌────────────────────────┴────────────────────────────────────┐
-│                      应用层 (Services)                       │
-│  ┌──────────┐   ┌──────────┐   ┌──────────┐                │
-│  │ Gateway  │   │   Auth   │   │   User   │                │
-│  │ Service  │   │ Service  │   │ Service  │                │
-│  └──────────┘   └──────────┘   └──────────┘                │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-┌────────────────────────┴────────────────────────────────────┐
-│                   数据访问层 (Data Access)                   │
-│  ┌──────────┐   ┌──────────┐   ┌──────────┐                │
-│  │PgBouncer │   │ HAProxy  │   │  Redis   │                │
-│  │ (连接池) │   │(负载均衡)│   │  (缓存)  │                │
-│  └──────────┘   └──────────┘   └──────────┘                │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-┌────────────────────────┴────────────────────────────────────┐
-│                      存储层 (Storage)                        │
-│  ┌──────────┐   ┌──────────┐   ┌──────────┐                │
-│  │PostgreSQL│   │PostgreSQL│   │PostgreSQL│                │
-│  │ Primary  │──►│ Replica1 │   │ Replica2 │                │
-│  │ (Master) │   │ (Slave)  │   │ (Slave)  │                │
-│  └──────────┘   └──────────┘   └──────────┘                │
-│                                                              │
-│  ┌──────────────────────────────────────┐                  │
-│  │      etcd 集群 (Consensus)            │                  │
-│  │  etcd1    etcd2    etcd3              │                  │
-│  └──────────────────────────────────────┘                  │
-└─────────────────────────────────────────────────────────────┘
+1. 单一职责原则 (SRP):
+   - 每个服务专注于单一业务领域
+   - Auth 只负责认证，不处理用户资料
+
+2. 数据独立性:
+   - 每个服务拥有独立的数据库 Schema
+   - 避免跨服务的直接数据库访问
+
+3. 松耦合:
+   - 服务间通过 API/消息队列通信
+   - 不共享代码，仅共享类型定义
+
+4. 高内聚:
+   - 相关功能聚合在同一服务
+   - Order 包含订单创建、查询、取消等所有操作
+
+5. 可独立部署:
+   - 每个服务独立构建、测试、部署
+   - 不影响其他服务的运行
 ```
+
+#### 3️⃣ 6 个服务的合理性
+
+```
+为什么是 6 个服务？
+
+太少 (< 3):
+  ❌ 单体架构瓶颈
+  ❌ 代码耦合严重
+  ❌ 团队协作困难
+
+合适 (4-8):
+  ✅ 业务边界清晰
+  ✅ 运维复杂度可控
+  ✅ 团队规模匹配 (每服务 1-2 人)
+
+太多 (> 10):
+  ❌ 运维成本激增
+  ❌ 服务发现复杂
+  ❌ 分布式事务难处理
+  ❌ 网络开销增加
+
+当前 6 个服务:
+  ✅ 覆盖核心业务域
+  ✅ 每个服务职责明确
+  ✅ 适合中小团队 (5-10 人)
+  ✅ 未来可继续拆分
+```
+
+#### 4️⃣ 未来扩展路径
+
+```
+阶段 1 (当前): 6 个核心服务
+  Gateway + Auth + User + Order + Payment + Message
+
+阶段 2 (业务增长): 拆分复杂服务
+  Order → Order + Workflow
+  Payment → Payment + Billing
+  Message → Message + Push
+
+阶段 3 (大规模): 按业务线拆分
+  - 企业服务线: Enterprise API
+  - C 端服务线: Consumer API
+  - 管理后台: Admin API
+```
+
+---
+
+### 完整微服务架构图
+
+```
+                    ┌─────────────────────────────────┐
+                    │       外部客户端 (HTTPS)         │
+                    └────────────┬────────────────────┘
+                                 │ :443
+                                 ▼
+                    ┌─────────────────────────────────┐
+                    │      Traefik API Gateway         │
+                    │  - TLS 终止 (Let's Encrypt)      │
+                    │  - 路由规则 (域名/路径)          │
+                    │  - 限流/熔断/重试                │
+                    │  - 健康检查/负载均衡             │
+                    └────────────┬────────────────────┘
+                                 │
+         ┌───────────────────────┼───────────────────────┐
+         │                       │                       │
+         ▼                       ▼                       ▼
+┌─────────────────┐   ┌─────────────────┐   ┌─────────────────┐
+│  Auth Service   │   │  User Service   │   │ Order Service   │
+│  (端口: 3001)   │   │  (端口: 3002)   │   │  (端口: 3003)   │
+│                 │   │                 │   │                 │
+│ - Better Auth   │   │ - 用户 CRUD     │   │ - 订单管理      │
+│ - JWT 签发      │   │ - 资料管理      │   │ - 工单流转      │
+│ - Session 管理  │   │ - 权限控制      │   │ - 状态机        │
+└────────┬────────┘   └────────┬────────┘   └────────┬────────┘
+         │                     │                     │
+         │                     │                     │
+         └─────────────────────┼─────────────────────┘
+                               │
+         ┌─────────────────────┼─────────────────────┐
+         │                     │                     │
+         ▼                     ▼                     ▼
+┌─────────────────┐   ┌─────────────────┐           │
+│Payment Service  │   │Message Service  │           │
+│  (端口: 3004)   │   │  (端口: 3005)   │           │
+│                 │   │                 │           │
+│ - 支付处理      │   │ - 邮件发送      │           │
+│ - 退款管理      │   │ - 短信通知      │           │
+│ - 账单生成      │   │ - 站内信        │           │
+└────────┬────────┘   └────────┬────────┘           │
+         │                     │                     │
+         └─────────────────────┼─────────────────────┘
+                               │
+                   ┌───────────┴────────────┐
+                   │                        │
+                   ▼                        ▼
+      ┌─────────────────────┐   ┌──────────────────────┐
+      │   PgBouncer (6432)  │   │  Redis Cluster       │
+      │  - 连接池复用        │   │  - Session 存储      │
+      │  - 事务级池化        │   │  - 热数据缓存        │
+      │  - 1000+ 连接        │   │  - 1 Master + 2 Slave│
+      └──────────┬──────────┘   └──────────┬───────────┘
+                 │                         │
+                 ▼                         │
+      ┌─────────────────────┐             │
+      │  HAProxy (5000)      │             │
+      │  - 读写分离          │             │
+      │  - 健康检查          │             │
+      │  - 自动故障转移      │             │
+      └──────────┬──────────┘             │
+                 │                         │
+    ┌────────────┼────────────┐            │
+    │            │            │            │
+    ▼            ▼            ▼            ▼
+┌────────┐  ┌────────┐  ┌────────┐   ┌──────────┐
+│  PG    │  │  PG    │  │  PG    │   │  BullMQ  │
+│Primary │─▶│Replica1│  │Replica2│   │ (Queues) │
+│ (5432) │  │ (5433) │  │ (5434) │   │          │
+│        │  │        │  │        │   │ - Email  │
+│ Patroni│  │ Patroni│  │ Patroni│   │ - SMS    │
+└───┬────┘  └────────┘  └────────┘   │ - Notify │
+    │                                 └──────────┘
+    │ 心跳检测 + Leader 选举
+    ▼
+┌─────────────────────────────────┐
+│      etcd 集群 (2379/2380)       │
+│  ┌──────┐  ┌──────┐  ┌──────┐  │
+│  │etcd1 │◄─┤etcd2 │◄─┤etcd3 │  │
+│  └──────┘  └──────┘  └──────┘  │
+│  Raft 共识 (Quorum: 2/3)        │
+└─────────────────────────────────┘
+
+┌─────────────────────────────────┐
+│  MinIO (9000/9001) - 对象存储    │
+│  - WAL 归档 (全量/增量备份)      │
+│  - 用户上传文件                  │
+│  - 静态资源                      │
+│  - S3 兼容 API                   │
+└─────────────────────────────────┘
+
+┌─────────────────────────────────┐
+│  监控栈 (Prometheus + Grafana)   │
+│  ┌────────────┐  ┌────────────┐ │
+│  │Prometheus  │  │  Grafana   │ │
+│  │  (9090)    │  │  (3030)    │ │
+│  └────────────┘  └────────────┘ │
+│                                 │
+│  Exporters:                     │
+│  - postgres_exporter (9187)     │
+│  - redis_exporter (9121)        │
+│  - node_exporter (9100)         │
+└─────────────────────────────────┘
+```
+
+---
+
+### NX Monorepo 结构与微服务映射
+
+```
+repair/  (NX Workspace)
+│
+├── apps/                         # 微服务应用 (5 个)
+│   ├── auth/                     # Auth Service
+│   │   ├── src/
+│   │   │   ├── index.ts
+│   │   │   ├── routes/          # 认证路由
+│   │   │   └── service.ts       # Better Auth 配置
+│   │   └── project.json
+│   │
+│   ├── user/                     # User Service
+│   ├── order/                    # Order Service
+│   ├── payment/                  # Payment Service
+│   └── message/                  # Message Service
+│
+├── libs/                         # 共享库
+│   ├── shared/
+│   │   ├── types/               # 公共类型
+│   │   ├── utils/               # 工具函数
+│   │   ├── constants/           # 常量定义
+│   │   └── config/              # 配置管理
+│   │
+│   ├── database/
+│   │   ├── schema/              # Drizzle Schema
+│   │   │   ├── auth.ts          # 认证表
+│   │   │   ├── user.ts          # 用户表
+│   │   │   ├── order.ts         # 订单表
+│   │   │   └── payment.ts       # 支付表
+│   │   ├── migrations/          # 迁移文件
+│   │   └── index.ts             # DB 连接池
+│   │
+│   ├── queue/
+│   │   ├── queues/              # BullMQ 队列定义
+│   │   │   ├── email.ts
+│   │   │   ├── sms.ts
+│   │   │   └── notification.ts
+│   │   ├── workers/             # 任务处理器
+│   │   └── index.ts
+│   │
+│   └── storage/
+│       ├── minio.ts             # MinIO 客户端
+│       └── upload.ts            # 文件上传逻辑
+│
+├── tools/                        # 开发工具
+│   ├── scripts/                 # 自动化脚本
+│   └── generators/              # NX 代码生成器
+│
+├── nx.json                       # NX 配置
+├── package.json                  # 依赖管理
+└── tsconfig.base.json            # TS 配置
+```
+
+---
+
+### 服务间通信架构
+
+#### 1️⃣ 同步通信 (HTTP/REST)
+
+```typescript
+// 场景: Order Service 调用 User Service 获取用户信息
+
+// Order Service
+import { treaty } from '@elysiajs/eden';
+
+const userService = treaty<UserApp>('http://user-service:3002');
+
+app.get('/orders/my', async ({ headers }) => {
+  // 通过 Eden Treaty 类型安全调用
+  const { data } = await userService.users.me.get({
+    headers: {
+      authorization: headers.authorization
+    }
+  });
+
+  // 获取用户订单
+  const orders = await db.query.orders.findMany({
+    where: eq(orders.userId, data.id)
+  });
+
+  return orders;
+});
+
+// User Service
+app.get('/users/me', async ({ headers }) => {
+  const userId = await verifyToken(headers.authorization);
+  const user = await db.query.users.findFirst({
+    where: eq(users.id, userId)
+  });
+  return user;
+}, {
+  detail: {
+    tags: ['Users'],
+    summary: '获取当前用户信息'
+  }
+});
+```
+
+**优点**:
+- ✅ 实时响应
+- ✅ 简单直观
+- ✅ 类型安全 (Eden Treaty)
+
+**缺点**:
+- ⚠️ 同步阻塞
+- ⚠️ 级联故障风险
+- ⚠️ 需要熔断/重试机制
+
+---
+
+#### 2️⃣ 异步通信 (BullMQ)
+
+```typescript
+// 场景: Order Service 创建订单后通知 Message Service 发送邮件
+
+// Order Service
+import { Queue } from 'bullmq';
+
+const emailQueue = new Queue('email', {
+  connection: { host: 'redis', port: 6379 }
+});
+
+app.post('/orders', async ({ body, userId }) => {
+  // 1. 创建订单
+  const order = await db.insert(orders).values({
+    userId,
+    ...body
+  }).returning();
+
+  // 2. 发送异步任务 (非阻塞)
+  await emailQueue.add('order-created', {
+    userId,
+    orderId: order.id,
+    orderNumber: order.number
+  });
+
+  return { success: true, order };
+});
+
+// Message Service (Worker)
+import { Worker } from 'bullmq';
+
+const worker = new Worker('email', async (job) => {
+  if (job.name === 'order-created') {
+    const { userId, orderId } = job.data;
+
+    // 获取用户邮箱
+    const user = await db.query.users.findFirst({
+      where: eq(users.id, userId)
+    });
+
+    // 发送邮件
+    await sendEmail({
+      to: user.email,
+      subject: '订单创建成功',
+      template: 'order-created',
+      data: { orderId, orderNumber: job.data.orderNumber }
+    });
+  }
+}, {
+  connection: { host: 'redis', port: 6379 },
+  concurrency: 5
+});
+```
+
+**优点**:
+- ✅ 解耦服务
+- ✅ 异步非阻塞
+- ✅ 重试机制
+- ✅ 削峰填谷
+
+**缺点**:
+- ⚠️ 最终一致性
+- ⚠️ 调试复杂
+
+---
+
+#### 3️⃣ 事件驱动 (Redis Pub/Sub)
+
+```typescript
+// 场景: 用户更新资料后，多个服务需要同步更新
+
+// User Service (发布者)
+import { createClient } from 'redis';
+
+const redis = createClient({ url: 'redis://redis:6379' });
+
+app.patch('/users/:id', async ({ params, body }) => {
+  // 1. 更新用户信息
+  const user = await db.update(users)
+    .set(body)
+    .where(eq(users.id, params.id))
+    .returning();
+
+  // 2. 发布事件
+  await redis.publish('user:updated', JSON.stringify({
+    userId: user.id,
+    fields: Object.keys(body),
+    timestamp: Date.now()
+  }));
+
+  return user;
+});
+
+// Order Service (订阅者)
+redis.subscribe('user:updated', (message) => {
+  const event = JSON.parse(message);
+
+  // 更新订单中的用户信息缓存
+  if (event.fields.includes('name') || event.fields.includes('phone')) {
+    updateOrderUserCache(event.userId);
+  }
+});
+
+// Payment Service (订阅者)
+redis.subscribe('user:updated', (message) => {
+  const event = JSON.parse(message);
+
+  // 更新支付记录中的用户信息
+  if (event.fields.includes('email')) {
+    updatePaymentUserInfo(event.userId);
+  }
+});
+```
+
+**优点**:
+- ✅ 多订阅者
+- ✅ 实时性高
+- ✅ 解耦发布者和订阅者
+
+**缺点**:
+- ⚠️ 不保证送达
+- ⚠️ 订阅者离线会丢失消息
+
+---
+
+#### 4️⃣ 通信模式对比
+
+| 场景 | 推荐方式 | 理由 |
+|------|---------|------|
+| **查询数据** | HTTP/REST | 需要立即响应 |
+| **创建资源** | HTTP/REST | 同步返回结果 |
+| **发送通知** | BullMQ | 异步处理，可重试 |
+| **数据同步** | Redis Pub/Sub | 多服务同时更新 |
+| **长时间任务** | BullMQ | 支持进度跟踪 |
+| **关键业务流程** | HTTP + 补偿机制 | 保证一致性 |
+
+---
+
+### 服务间认证与授权
+
+```typescript
+// 1. JWT 认证流程
+
+// Auth Service (签发 Token)
+app.post('/auth/login', async ({ body }) => {
+  const user = await validateCredentials(body);
+
+  const token = jwt.sign(
+    { userId: user.id, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+
+  return { token, user };
+});
+
+// 2. 服务中间件验证 Token
+// Order Service (验证 Token)
+app.use(async ({ headers, set }) => {
+  const token = headers.authorization?.replace('Bearer ', '');
+
+  if (!token) {
+    set.status = 401;
+    return { error: 'Unauthorized' };
+  }
+
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    // 注入用户信息到请求上下文
+    return { userId: payload.userId, role: payload.role };
+  } catch (error) {
+    set.status = 401;
+    return { error: 'Invalid token' };
+  }
+});
+
+// 3. 服务间调用携带 Token
+
+// Order Service → User Service
+app.get('/orders/user/:userId', async ({ params, headers }) => {
+  const userService = treaty<UserApp>('http://user-service:3002');
+
+  // 透传 Authorization header
+  const { data } = await userService.users[params.userId].get({
+    headers: {
+      authorization: headers.authorization
+    }
+  });
+
+  return data;
+});
+
+// 4. 基于角色的访问控制 (RBAC)
+
+function requireRole(roles: string[]) {
+  return async ({ role, set }) => {
+    if (!roles.includes(role)) {
+      set.status = 403;
+      return { error: 'Forbidden' };
+    }
+  };
+}
+
+// 仅管理员可访问
+app.delete('/users/:id', requireRole(['admin']), async ({ params }) => {
+  await db.delete(users).where(eq(users.id, params.id));
+  return { success: true };
+});
+```
+
+---
 
 ### 完整网络拓扑图
 
@@ -545,14 +1309,28 @@ HAProxy:
          │                       │                       │
          ▼                       ▼                       ▼
 ┌─────────────────┐   ┌─────────────────┐   ┌─────────────────┐
-│ Gateway Service │   │  Auth Service   │   │  User Service   │
-│   (端口: 3000)  │   │  (端口: 3001)   │   │  (端口: 3002)   │
+│  Auth Service   │   │  User Service   │   │ Order Service   │
+│  (端口: 3001)   │   │  (端口: 3002)   │   │  (端口: 3003)   │
 │                 │   │                 │   │                 │
-│ - 路由聚合      │   │ - Better Auth   │   │ - 用户 CRUD     │
-│ - API 编排      │   │ - JWT 签发      │   │ - 权限管理      │
-│ - 日志聚合      │   │ - Session 管理  │   │ - 资料修改      │
+│ - Better Auth   │   │ - 用户 CRUD     │   │ - 订单管理      │
+│ - JWT 签发      │   │ - 权限管理      │   │ - 工单流转      │
+│ - Session 管理  │   │ - 资料修改      │   │ - 状态机        │
 └────────┬────────┘   └────────┬────────┘   └────────┬────────┘
          │                     │                     │
+         │                     │                     │
+         └─────────────────────┼─────────────────────┘
+                               │
+         ┌─────────────────────┼─────────────────────┐
+         │                     │                     │
+         ▼                     ▼                     ▼
+┌─────────────────┐   ┌─────────────────┐           │
+│Payment Service  │   │Message Service  │           │
+│  (端口: 3004)   │   │  (端口: 3005)   │           │
+│                 │   │                 │           │
+│ - 支付处理      │   │ - 邮件发送      │           │
+│ - 退款管理      │   │ - 短信通知      │           │
+│ - 账单生成      │   │ - 站内信        │           │
+└────────┬────────┘   └────────┬────────┘           │
          │                     │                     │
          └─────────────────────┼─────────────────────┘
                                │
@@ -622,7 +1400,7 @@ HAProxy:
 
 ### 不同规模的资源配置建议
 
-#### 1️⃣ 小型环境 (< 1000 用户)
+#### 1️⃣ 小型环境 (< 1000 用户) - 单服务器部署
 
 **适用场景**: 初创团队、MVP 产品、开发/测试环境
 
@@ -634,15 +1412,20 @@ HAProxy:
 | **HAProxy** | 1 核 | 512MB | - | 1 实例 |
 | **PgBouncer** | 1 核 | 512MB | - | 1 实例 |
 | **Traefik** | 1 核 | 512MB | - | 1 实例 |
-| **微服务** | 1 核 | 512MB | - | 3 实例 |
+| **微服务** | 1 核 | 512MB | - | 5 实例 (各1个) |
+| **MinIO** | 1 核 | 1GB | 20GB | 1 实例 |
+| **BullMQ Worker** | 1 核 | 512MB | - | 2 实例 |
 | **监控栈** | 2 核 | 4GB | 20GB | 1 套 |
-| **总计** | 12 核 | 16GB | 100GB | - |
+| **总计** | 16 核 | 20GB | 120GB | - |
 
 **性能预估**:
-- 并发连接: ~500
-- QPS: ~1000
+- 并发连接: ~800
+- 并发请求: ~1,500 req/s
+- 服务实例: 5 个微服务
+- 数据库连接: 50-70 connections
+- MinIO 存储: 20GB (可扩展)
 - 存储增长: ~1GB/月
-- 成本: ~$100-200/月 (云服务器)
+- 成本: ~$120-250/月 (云服务器)
 
 **配置示例**:
 ```yaml
@@ -662,27 +1445,54 @@ maxmemory-policy = allkeys-lru
 
 ---
 
-#### 2️⃣ 中型环境 (1000-10000 用户)
+#### 2️⃣ 中型环境 (1000-10000 用户) - 三服务器部署
 
-**适用场景**: 成长期产品、中小企业应用
+**适用场景**: 成长期产品、中小企业应用 (当前推荐方案)
 
-| 组件 | CPU | 内存 | 磁盘 | 数量 |
-|------|-----|------|------|------|
-| **PostgreSQL** | 4 核 | 16GB | 200GB SSD | 1 主 + 2 从 |
-| **etcd** | 2 核 | 2GB | 20GB | 3 节点 |
-| **Redis** | 2 核 | 8GB | 20GB | 1 主 + 2 从 |
-| **HAProxy** | 2 核 | 2GB | - | 2 实例 (HA) |
-| **PgBouncer** | 2 核 | 2GB | - | 2 实例 (HA) |
-| **Traefik** | 2 核 | 2GB | - | 2 实例 (HA) |
-| **微服务** | 2 核 | 2GB | - | 6 实例 (2x3) |
-| **监控栈** | 4 核 | 8GB | 100GB | 1 套 |
-| **总计** | 36 核 | 64GB | 400GB | - |
+**服务器分布**:
+
+**Server 1 (网关 + 中间件层)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Traefik | 2 核 | 2GB | - |
+| Redis Cluster | 2 核 | 8GB | 20GB |
+| MinIO | 2 核 | 4GB | 100GB |
+| BullMQ Workers | 2 核 | 2GB | - |
+| 监控栈 | 2 核 | 4GB | 50GB |
+| **小计** | 10 核 | 20GB | 170GB |
+
+**Server 2 (微服务 + 主数据库)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Auth Service (x2) | 2 核 | 4GB | - |
+| User Service (x2) | 2 核 | 4GB | - |
+| Order Service (x2) | 2 核 | 4GB | - |
+| Payment Service (x2) | 2 核 | 4GB | - |
+| PostgreSQL Primary | 4 核 | 16GB | 200GB SSD |
+| PgBouncer | 1 核 | 1GB | - |
+| HAProxy | 1 核 | 1GB | - |
+| etcd | 1 核 | 1GB | 10GB |
+| **小计** | 15 核 | 35GB | 210GB |
+
+**Server 3 (消息服务 + 从数据库)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Message Service (x2) | 2 核 | 4GB | - |
+| PostgreSQL Replica1 | 4 核 | 16GB | 200GB SSD |
+| PostgreSQL Replica2 | 4 核 | 16GB | 200GB SSD |
+| etcd (2 节点) | 2 核 | 2GB | 20GB |
+| **小计** | 12 核 | 38GB | 420GB |
+
+**总计**: 37 核 / 93GB / 800GB
 
 **性能预估**:
-- 并发连接: ~5000
-- QPS: ~10000
+- 并发连接: ~5,000-8,000
+- 并发请求: ~8,000-10,000 req/s
+- 服务实例: 10 个 (5 服务 × 2 副本)
+- 数据库连接: 150-200 connections
+- MinIO 存储: 100GB (可扩展到 TB 级)
 - 存储增长: ~10GB/月
-- 成本: ~$500-800/月
+- 成本: ~$600-900/月
 
 **配置示例**:
 ```yaml
@@ -704,27 +1514,64 @@ maxmemory-policy = volatile-lru
 
 ---
 
-#### 3️⃣ 大型环境 (10000-100000 用户)
+#### 3️⃣ 大型环境 (10000-100000 用户) - 五服务器部署
 
-**适用场景**: 成熟产品、大型企业应用
+**适用场景**: 成熟产品、大型企业应用、高负载场景
 
-| 组件 | CPU | 内存 | 磁盘 | 数量 |
-|------|-----|------|------|------|
-| **PostgreSQL** | 16 核 | 64GB | 1TB NVMe | 1 主 + 3 从 |
-| **etcd** | 4 核 | 8GB | 100GB | 5 节点 |
-| **Redis** | 8 核 | 32GB | 100GB | 3 主 + 6 从 (集群) |
-| **HAProxy** | 4 核 | 8GB | - | 3 实例 (HA) |
-| **PgBouncer** | 4 核 | 8GB | - | 3 实例 (HA) |
-| **Traefik** | 4 核 | 8GB | - | 3 实例 (HA) |
-| **微服务** | 4 核 | 8GB | - | 12 实例 (4x3) |
-| **监控栈** | 8 核 | 32GB | 500GB | 1 套 |
-| **总计** | 104 核 | 256GB | 2TB | - |
+**服务器分布**:
+
+**Server 1 (Traefik + Redis + MinIO)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Traefik (3 实例) | 4 核 | 8GB | - |
+| Redis Cluster (3 主) | 8 核 | 32GB | 100GB |
+| MinIO (分布式) | 4 核 | 8GB | 500GB |
+| **小计** | 16 核 | 48GB | 600GB |
+
+**Server 2 (微服务组 1)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Gateway (3 实例) | 6 核 | 6GB | - |
+| Auth (3 实例) | 6 核 | 6GB | - |
+| **小计** | 12 核 | 12GB | - |
+
+**Server 3 (微服务组 2)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| User (3 实例) | 6 核 | 6GB | - |
+| Order (3 实例) | 6 核 | 6GB | - |
+| **小计** | 12 核 | 12GB | - |
+
+**Server 4 (微服务组 3 + 数据库主)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| Payment (3 实例) | 6 核 | 6GB | - |
+| Message (3 实例) | 6 核 | 6GB | - |
+| PostgreSQL Primary | 16 核 | 64GB | 1TB NVMe |
+| PgBouncer (3 实例) | 4 核 | 8GB | - |
+| HAProxy (3 实例) | 4 核 | 8GB | - |
+| **小计** | 36 核 | 92GB | 1TB |
+
+**Server 5 (数据库从 + etcd + 监控)**:
+| 组件 | CPU | 内存 | 磁盘 |
+|------|-----|------|------|
+| PostgreSQL Replica (3 从) | 24 核 | 96GB | 1.5TB NVMe |
+| etcd (5 节点) | 4 核 | 8GB | 100GB |
+| 监控栈 | 8 核 | 32GB | 500GB |
+| BullMQ Workers (10 实例) | 8 核 | 16GB | - |
+| **小计** | 44 核 | 152GB | 2.1TB |
+
+**总计**: 120 核 / 316GB / 4.3TB
 
 **性能预估**:
-- 并发连接: ~50000
-- QPS: ~100000
+- 并发连接: ~30,000-50,000
+- 并发请求: ~50,000-80,000 req/s
+- 服务实例: 24 个 (6 服务 × 4 副本)
+- 数据库连接: 400-600 connections
+- MinIO 存储: 500GB-2TB (分布式)
+- Redis 集群: 3 分片 × 2 副本
 - 存储增长: ~100GB/月
-- 成本: ~$3000-5000/月
+- 成本: ~$3,500-6,000/月
 
 **配置示例**:
 ```yaml
@@ -836,7 +1683,7 @@ maxmemory-policy = allkeys-lru
 总连接数 = 服务实例数 × default_pool_size
 
 示例:
-  10 个微服务实例 × 20 连接 = 200 个数据库连接
+  10 个微服务实例 (5 服务 × 2 副本) × 20 连接 = 200 个数据库连接
   PostgreSQL max_connections = 300 (预留 100 给管理)
 ```
 
@@ -1759,11 +2606,13 @@ function decrypt(encrypted: any) {
 
 | 服务 | 内部端口 | 外部端口 | 协议 | 说明 |
 |------|---------|---------|------|------|
-| **Traefik** | 80, 443 | 80, 443 | HTTP/HTTPS | API 网关 |
+| **Traefik** | 80, 443 | 80, 443 | HTTP/HTTPS | API 网关 (路由/SSL/限流) |
 | **Traefik Dashboard** | 8080 | 8080 | HTTP | 管理面板 |
-| **Gateway Service** | 3000 | - | HTTP | 内部服务 |
 | **Auth Service** | 3001 | - | HTTP | 内部服务 |
 | **User Service** | 3002 | - | HTTP | 内部服务 |
+| **Order Service** | 3003 | - | HTTP | 内部服务 |
+| **Payment Service** | 3004 | - | HTTP | 内部服务 |
+| **Message Service** | 3005 | - | HTTP | 内部服务 |
 | **PostgreSQL Primary** | 5432 | 5432 | TCP | 主库 (直连) |
 | **PostgreSQL Replica1** | 5432 | 5433 | TCP | 从库1 |
 | **PostgreSQL Replica2** | 5432 | 5434 | TCP | 从库2 |
@@ -2153,6 +3002,42 @@ Patroni 处理:
 
 ---
 
+## 📦 技术栈清单
+
+### 完整技术栈对照表
+
+| 分类 | 技术 | 版本 | 用途 | 替代方案 |
+|------|------|------|------|---------|
+| **语言/运行时** | Bun | 1.1+ | JavaScript/TypeScript 运行时 | Node.js, Deno |
+| **Web 框架** | Elysia | 1.0+ | REST API 框架 | Express, Fastify, Hono |
+| **Monorepo** | NX | 19+ | Monorepo 管理工具 | Lerna, Turborepo, Rush |
+| **API 网关** | Traefik | 3.0+ | 云原生反向代理 | Nginx, Kong, Envoy |
+| **认证** | Better Auth | 1.0+ | 身份认证库 | Auth.js, Lucia, Clerk |
+| **数据库** | PostgreSQL | 18 | 关系型数据库 | MySQL, MariaDB |
+| **ORM** | Drizzle ORM | 0.33+ | TypeScript ORM | Prisma, TypeORM, Kysely |
+| **高可用** | Patroni | 3.3+ | PostgreSQL 集群管理 | repmgr, Stolon |
+| **共识** | etcd | 3.5+ | 分布式 KV 存储 | Consul, ZooKeeper |
+| **负载均衡** | HAProxy | 2.9+ | TCP/HTTP 负载均衡 | Nginx, PgPool-II |
+| **连接池** | PgBouncer | 1.22+ | PostgreSQL 连接池 | pgpool-II |
+| **缓存** | Redis | 7.2+ | 内存缓存 + Session | Memcached, KeyDB |
+| **对象存储** | MinIO | 2024+ | S3 兼容对象存储 | AWS S3, Ceph |
+| **消息队列** | BullMQ | 5.0+ | 基于 Redis 的队列 | RabbitMQ, Kafka |
+| **备份** | WAL-G | 3.0+ | PostgreSQL 备份工具 | Barman, pg_basebackup |
+| **监控** | Prometheus | 2.50+ | 指标采集 | InfluxDB, VictoriaMetrics |
+| **可视化** | Grafana | 10.0+ | 监控仪表盘 | Kibana, Datadog |
+| **容器** | Podman | 5.0+ | 容器引擎 | Docker, containerd |
+| **编排** | Podman Compose | 1.0+ | 容器编排 | Docker Compose, K8s |
+
+### 技术选型原则
+
+1. **开源优先**: 避免厂商锁定
+2. **类型安全**: TypeScript 生态优先
+3. **性能优先**: 高性能、低延迟
+4. **生产就绪**: 经过大规模验证
+5. **社区活跃**: 持续维护和更新
+
+---
+
 ## 📚 参考资源
 
 ### 官方文档
@@ -2165,6 +3050,12 @@ Patroni 处理:
 - [Redis 文档](https://redis.io/docs/)
 - [Traefik 文档](https://doc.traefik.io/traefik/)
 - [WAL-G GitHub](https://github.com/wal-g/wal-g)
+- [NX 文档](https://nx.dev/getting-started/intro)
+- [MinIO 文档](https://min.io/docs/)
+- [BullMQ 文档](https://docs.bullmq.io/)
+- [Elysia 文档](https://elysiajs.com/)
+- [Drizzle ORM 文档](https://orm.drizzle.team/)
+- [Better Auth 文档](https://www.better-auth.com/)
 
 ### 推荐阅读
 
@@ -2179,20 +3070,128 @@ Patroni 处理:
 
 本架构设计文档详细阐述了 Repair 项目的生产级微服务架构，包括:
 
-✅ **完整技术栈**: PostgreSQL + Patroni + etcd + HAProxy + PgBouncer + Redis + Traefik
-✅ **高可用保障**: 自动故障转移 + 数据冗余 + 零单点故障
-✅ **性能优化**: 读写分离 + 连接池 + 缓存 + 索引优化
-✅ **安全加固**: TLS 加密 + 最小权限 + 数据脱敏 + 审计日志
-✅ **可观测性**: Prometheus + Grafana + 日志聚合 + 链路追踪
-✅ **扩展能力**: 水平扩展 + 垂直扩展 + 分库分表 + 多区域部署
+### 核心亮点
 
-**下一步**:
-- 阅读 [基础设施配置](./02-infrastructure.md) 了解 Podman Compose 配置
-- 阅读 [数据库集群配置](./03-database.md) 深入理解 PostgreSQL 设置
-- 阅读 [部署流程](./11-deployment.md) 开始实际部署
+✅ **现代化技术栈**:
+- Bun + Elysia: 极致性能的 TypeScript 运行时
+- NX Monorepo: 智能增量构建，70%+ 速度提升
+- PostgreSQL 18 + Patroni: 自动故障转移，<30s 恢复
+- MinIO + BullMQ: 完整的存储 + 队列解决方案
+
+✅ **微服务架构**:
+- 6 个核心服务: Gateway, Auth, User, Order, Payment, Message
+- DDD 领域驱动: 清晰的服务边界和职责划分
+- 多通信模式: HTTP/REST、BullMQ 异步、Redis Pub/Sub
+- 类型安全: Eden Treaty 实现服务间类型安全调用
+
+✅ **高可用保障**:
+- 自动故障转移 + 数据冗余 + 零单点故障
+- Patroni + etcd: 分布式共识，零脑裂风险
+- 读写分离 + 连接池复用: 支持 10,000+ 并发
+- 同步复制: 零数据丢失
+
+✅ **性能优化**:
+- PgBouncer 连接池: 100 → 1000+ 连接
+- Redis 缓存: 减少 70%+ 数据库查询
+- HAProxy 负载均衡: 智能读写分离
+- MinIO 对象存储: S3 兼容，本地高性能
+
+✅ **开发体验**:
+- NX 依赖图可视化: 一目了然的项目关系
+- 智能增量构建: 仅构建变更部分
+- 共享库复用: 统一的工具和类型
+- 代码生成器: 快速创建新服务
+
+✅ **运维友好**:
+- Prometheus + Grafana: 全链路监控
+- BullMQ Dashboard: 队列任务可视化
+- MinIO Console: 存储管理界面
+- Traefik Dashboard: 实时路由状态
+
+✅ **扩展能力**:
+- 水平扩展: 5 → 10 → 20 服务实例
+- 垂直扩展: 单服务器 → 三服务器 → 五服务器
+- 分库分表: 支持 TB 级数据
+- 多区域部署: 全球化低延迟
+
+### 架构演进路径
+
+```
+Phase 1: 单服务器 (当前)
+  → 5 个微服务 + Traefik + 完整基础设施
+  → 适用: < 1,000 用户
+
+Phase 2: 三服务器 (推荐)
+  → 服务实例扩展 (10 个 = 5 服务 × 2 副本)
+  → 适用: 1,000-10,000 用户
+
+Phase 3: 五服务器 (大规模)
+  → 分布式 Redis + MinIO
+  → 适用: 10,000-100,000 用户
+
+Phase 4: K8s 集群 (企业级)
+  → 自动伸缩 + 多区域
+  → 适用: 100,000+ 用户
+```
+
+### 性能指标对比
+
+| 指标 | 单服务器 | 三服务器 | 五服务器 |
+|------|---------|---------|---------|
+| **并发请求** | 1,500 req/s | 8,000-10,000 req/s | 50,000-80,000 req/s |
+| **服务实例** | 6 个 | 12 个 | 24 个 |
+| **数据库连接** | 60-80 | 150-200 | 400-600 |
+| **MinIO 容量** | 20GB | 100GB | 500GB-2TB |
+| **成本/月** | $120-250 | $600-900 | $3,500-6,000 |
+
+### 技术债务预警
+
+⚠️ **短期 (3-6 个月)**:
+- 实施 Redis Sentinel (自动主从切换)
+- 增加 HAProxy 高可用 (Keepalived)
+- 完善监控告警规则
+
+⚠️ **中期 (6-12 个月)**:
+- 考虑引入 API 网关聚合层
+- 实施分库分表策略
+- 增加分布式追踪 (Jaeger)
+
+⚠️ **长期 (1-2 年)**:
+- 迁移到 Kubernetes
+- 多数据中心部署
+- 引入服务网格 (Istio/Linkerd)
+
+### 下一步行动
+
+📖 **阅读文档**:
+1. [基础设施配置](./02-infrastructure.md) - Podman Compose 配置
+2. [数据库集群配置](./03-database.md) - PostgreSQL + Patroni 详解
+3. [NX Monorepo 配置](./04-nx-setup.md) - Monorepo 结构
+4. [微服务开发指南](./05-microservices.md) - 服务开发规范
+5. [部署流程](./11-deployment.md) - 生产环境部署
+
+🛠️ **开始实践**:
+```bash
+# 1. 克隆项目
+git clone https://github.com/your-org/repair.git
+cd repair
+
+# 2. 安装依赖
+bun install
+
+# 3. 启动基础设施
+podman compose up -d
+
+# 4. 初始化数据库
+bun run auth:setup
+
+# 5. 启动开发服务器
+nx serve gateway
+```
 
 ---
 
-**文档版本**: 2.0.0
+**文档版本**: 3.0.0
 **最后更新**: 2025-11-12
 **维护者**: Repair 团队
+**新增内容**: NX Monorepo、MinIO、BullMQ、6 服务架构、通信模式、容量规划优化 (300+ 行)
