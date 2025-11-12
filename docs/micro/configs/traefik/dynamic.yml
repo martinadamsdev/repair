@@ -1,0 +1,337 @@
+# ============================================================================
+# Traefik Dynamic Configuration - Routes, Middlewares, Services
+# ============================================================================
+# Purpose: Runtime routing rules and middleware configuration
+# Note: Auto-reloaded on file change
+# ============================================================================
+
+http:
+  # ==========================================================================
+  # Routers
+  # ==========================================================================
+  routers:
+    # API Router
+    api-router:
+      rule: "Host(`api.repair.example.com`)"
+      entryPoints:
+        - websecure
+      service: api-service
+      middlewares:
+        - api-compress
+        - api-ratelimit
+        - api-headers
+        - api-cors
+      tls:
+        certResolver: letsencrypt
+
+    # Dashboard Router
+    dashboard-router:
+      rule: "Host(`traefik.repair.example.com`)"
+      entryPoints:
+        - websecure
+      service: api@internal
+      middlewares:
+        - dashboard-auth
+      tls:
+        certResolver: letsencrypt
+
+    # Grafana Router
+    grafana-router:
+      rule: "Host(`grafana.repair.example.com`)"
+      entryPoints:
+        - websecure
+      service: grafana-service
+      middlewares:
+        - grafana-headers
+      tls:
+        certResolver: letsencrypt
+
+    # Prometheus Router (internal only)
+    prometheus-router:
+      rule: "Host(`prometheus.repair.example.com`)"
+      entryPoints:
+        - websecure
+      service: prometheus-service
+      middlewares:
+        - prometheus-auth
+      tls:
+        certResolver: letsencrypt
+
+  # ==========================================================================
+  # Services
+  # ==========================================================================
+  services:
+    # API Service (load balanced across instances)
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://api-1:3000"
+          - url: "http://api-2:3000"
+          - url: "http://api-3:3000"
+        healthCheck:
+          path: /health
+          interval: 10s
+          timeout: 5s
+        sticky:
+          cookie:
+            name: api_session
+            httpOnly: true
+            secure: true
+
+    # Grafana Service
+    grafana-service:
+      loadBalancer:
+        servers:
+          - url: "http://grafana:3000"
+        passHostHeader: true
+
+    # Prometheus Service
+    prometheus-service:
+      loadBalancer:
+        servers:
+          - url: "http://prometheus:9090"
+
+  # ==========================================================================
+  # Middlewares
+  # ==========================================================================
+  middlewares:
+    # Rate Limiting
+    api-ratelimit:
+      rateLimit:
+        average: 100
+        period: 1s
+        burst: 200
+
+    # Compression
+    api-compress:
+      compress:
+        excludedContentTypes:
+          - "text/event-stream"
+
+    # Security Headers
+    api-headers:
+      headers:
+        browserXssFilter: true
+        contentTypeNosniff: true
+        frameDeny: true
+        sslRedirect: true
+        stsIncludeSubdomains: true
+        stsPreload: true
+        stsSeconds: 31536000
+        customFrameOptionsValue: "SAMEORIGIN"
+        customResponseHeaders:
+          X-Powered-By: ""
+          Server: ""
+
+    # CORS
+    api-cors:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        accessControlAllowOriginList:
+          - "https://repair.example.com"
+          - "https://*.repair.example.com"
+        accessControlAllowHeaders:
+          - "Content-Type"
+          - "Authorization"
+          - "X-Requested-With"
+        accessControlMaxAge: 3600
+        addVaryHeader: true
+        accessControlAllowCredentials: true
+
+    # Grafana Headers
+    grafana-headers:
+      headers:
+        customResponseHeaders:
+          X-Frame-Options: "SAMEORIGIN"
+
+    # Dashboard Basic Auth
+    dashboard-auth:
+      basicAuth:
+        users:
+          # admin:admin (CHANGE IN PRODUCTION)
+          # Generate with: htpasswd -nb admin password
+          - "admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/"
+
+    # Prometheus Basic Auth
+    prometheus-auth:
+      basicAuth:
+        users:
+          # metrics:metrics (CHANGE IN PRODUCTION)
+          - "metrics:$apr1$9Cv/OMGj$$ZomWH7S8fqW4wMfZRv/"
+
+    # IP Whitelist (for admin interfaces)
+    admin-whitelist:
+      ipWhiteList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+
+    # Retry
+    retry-3times:
+      retry:
+        attempts: 3
+        initialInterval: 100ms
+
+    # Circuit Breaker
+    circuit-breaker:
+      circuitBreaker:
+        expression: "NetworkErrorRatio() > 0.30 || ResponseCodeRatio(500, 600, 0, 600) > 0.25"
+        checkPeriod: 10s
+        fallbackDuration: 30s
+        recoveryDuration: 10s
+
+    # Buffering
+    request-buffer:
+      buffering:
+        maxRequestBodyBytes: 10485760  # 10MB
+        memRequestBodyBytes: 2097152   # 2MB
+        maxResponseBodyBytes: 10485760
+        memResponseBodyBytes: 2097152
+        retryExpression: "IsNetworkError() && Attempts() < 3"
+
+    # Strip Prefix
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+
+    # Add Prefix
+    add-api-prefix:
+      addPrefix:
+        prefix: "/api"
+
+    # Redirect Scheme
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    # Redirect Regex
+    redirect-old-api:
+      redirectRegex:
+        regex: "^https://old-api.repair.example.com/(.*)"
+        replacement: "https://api.repair.example.com/$${1}"
+        permanent: true
+
+    # Replace Path
+    replace-path:
+      replacePath:
+        path: "/new-path"
+
+    # Replace Path Regex
+    replace-path-regex:
+      replacePathRegex:
+        regex: "^/api/v1/(.*)"
+        replacement: "/api/v2/$${1}"
+
+    # In-Flight Requests
+    inflight-limit:
+      inFlightReq:
+        amount: 100
+        sourceCriterion:
+          ipStrategy:
+            depth: 2
+
+    # Content Type
+    content-type:
+      contentType:
+        autoDetect: false
+
+    # Custom Error Pages
+    error-pages:
+      errors:
+        status:
+          - "400-599"
+        service: error-service
+        query: "/{status}.html"
+
+  # ==========================================================================
+  # TCP Routers (for PostgreSQL, Redis, etc.)
+  # ==========================================================================
+tcp:
+  routers:
+    # PostgreSQL Router
+    postgres-router:
+      rule: "HostSNI(`*`)"
+      entryPoints:
+        - postgres
+      service: postgres-service
+
+    # Redis Router
+    redis-router:
+      rule: "HostSNI(`*`)"
+      entryPoints:
+        - redis
+      service: redis-service
+
+  services:
+    # PostgreSQL Service (via HAProxy)
+    postgres-service:
+      loadBalancer:
+        servers:
+          - address: "haproxy:5432"
+
+    # Redis Service (Sentinel)
+    redis-service:
+      loadBalancer:
+        servers:
+          - address: "redis-sentinel:26379"
+
+# ============================================================================
+# TLS Configuration
+# ============================================================================
+tls:
+  options:
+    # Modern TLS configuration
+    modern:
+      minVersion: VersionTLS13
+      cipherSuites:
+        - TLS_AES_128_GCM_SHA256
+        - TLS_AES_256_GCM_SHA384
+        - TLS_CHACHA20_POLY1305_SHA256
+      curvePreferences:
+        - CurveP521
+        - CurveP384
+
+    # Intermediate TLS configuration (wider compatibility)
+    intermediate:
+      minVersion: VersionTLS12
+      cipherSuites:
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+        - TLS_AES_128_GCM_SHA256
+        - TLS_AES_256_GCM_SHA384
+        - TLS_CHACHA20_POLY1305_SHA256
+      curvePreferences:
+        - CurveP256
+        - CurveP384
+        - CurveP521
+
+  certificates:
+    # Manual certificate (if not using Let's Encrypt)
+    # - certFile: /certs/repair.example.com.crt
+    #   keyFile: /certs/repair.example.com.key
+    #   stores:
+    #     - default
+
+# ============================================================================
+# Usage Examples
+# ============================================================================
+# Test routing:
+#   curl -H "Host: api.repair.example.com" https://localhost/health
+#
+# Test rate limiting:
+#   for i in {1..200}; do curl -s -o /dev/null -w "%{http_code}\n" https://api.repair.example.com/; done
+#
+# Generate basic auth password:
+#   htpasswd -nb username password
+# ============================================================================

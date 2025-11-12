@@ -1,0 +1,99 @@
+# ============================================================================
+# Grafana Datasource Provisioning - Prometheus
+# ============================================================================
+# Purpose: Auto-configure Prometheus as Grafana datasource
+# ============================================================================
+
+apiVersion: 1
+
+# List of datasources to delete from database
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
+
+# List of datasources to insert/update
+datasources:
+  # Prometheus datasource
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+    orgId: 1
+    version: 1
+
+    # Basic auth
+    basicAuth: false
+    # basicAuthUser: admin
+    # basicAuthPassword: admin
+
+    # With credentials (send cookies)
+    withCredentials: false
+
+    # JSON data
+    jsonData:
+      # HTTP method: POST or GET
+      httpMethod: POST
+
+      # Query timeout (seconds)
+      queryTimeout: 60s
+
+      # Default query editor mode: code, builder
+      defaultEditor: code
+
+      # Time interval
+      timeInterval: 15s
+
+      # Custom query parameters
+      customQueryParameters: ""
+
+      # Prometheus type: Prometheus, Cortex, Mimir, Thanos
+      prometheusType: Prometheus
+
+      # Prometheus version (for feature detection)
+      prometheusVersion: 2.45.0
+
+      # Cache level: None, Low, Medium, High
+      cacheLevel: Medium
+
+      # Disable metrics lookup (faster but no autocomplete)
+      disableMetricsLookup: false
+
+      # Incremental queries
+      incrementalQuerying: true
+
+      # Incremental query overlap window
+      incrementalQueryOverlapWindow: 10m
+
+      # Exemplars enabled
+      exemplarTraceIdDestinations:
+        # Map to Jaeger trace
+        # - datasourceUid: jaeger-uid
+        #   name: traceID
+
+      # Custom headers
+      # httpHeaderName1: X-Custom-Header
+
+    # Secure JSON data (for secrets)
+    secureJsonData:
+      # Basic auth password
+      # basicAuthPassword: password
+
+      # Custom header value
+      # httpHeaderValue1: secret-value
+
+    # UID (unique identifier, optional)
+    uid: prometheus-uid
+
+  # Additional Prometheus datasources (if needed)
+  # Example: Separate Prometheus for long-term metrics
+  # - name: Prometheus-LTS
+  #   type: prometheus
+  #   access: proxy
+  #   url: http://prometheus-lts:9090
+  #   isDefault: false
+  #   editable: true
+  #   jsonData:
+  #     httpMethod: POST
+  #     timeInterval: 1m

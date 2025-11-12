@@ -1,0 +1,88 @@
+# ============================================================================
+# PgBouncer User List - MD5 Hashed Passwords
+# ============================================================================
+# Purpose: Authentication file for PgBouncer
+# Format: "username" "md5<md5(password+username)>"
+# ============================================================================
+
+# IMPORTANT: Generate MD5 hashes using:
+#   echo -n "passwordusername" | md5sum
+#
+# Or use PostgreSQL:
+#   SELECT 'md5' || md5('password' || 'username');
+#
+# Or Python:
+#   import hashlib
+#   password = "mypassword"
+#   username = "myuser"
+#   hash = "md5" + hashlib.md5((password + username).encode()).hexdigest()
+#   print(f'"{username}" "{hash}"')
+
+# ============================================================================
+# System Users
+# ============================================================================
+
+# PgBouncer admin user (CHANGE THIS PASSWORD!)
+# Default password: "admin123" (for development only)
+# "pgbouncer" "md5e8a48653851e28c69d0506508fb27fc5"
+
+# PostgreSQL superuser (CHANGE THIS PASSWORD!)
+# Default password: "postgres" (for development only)
+# "postgres" "md5d8578edf8458ce06fbc5bb76a58c5ca4"
+
+# ============================================================================
+# Application Users
+# ============================================================================
+
+# Application user (CHANGE THIS PASSWORD!)
+# Default password: "app_password" (for development only)
+# "app_user" "md5c8b7a8d5e6f7a8b9c0d1e2f3a4b5c6d7"
+
+# Read-only user (CHANGE THIS PASSWORD!)
+# Default password: "read_password" (for development only)
+# "read_user" "md5a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+
+# ============================================================================
+# Monitoring Users
+# ============================================================================
+
+# Stats user (read-only monitoring)
+# "stats" "md5f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+# ============================================================================
+# Production Configuration
+# ============================================================================
+# For production, generate secure passwords and hashes:
+#
+# 1. Generate random password:
+#    openssl rand -base64 32
+#
+# 2. Create PostgreSQL user:
+#    CREATE USER app_user WITH PASSWORD 'secure_password_here';
+#
+# 3. Generate MD5 hash:
+#    SELECT 'md5' || md5('secure_password_here' || 'app_user');
+#
+# 4. Add to this file:
+#    "app_user" "md5<hash_from_step_3>"
+#
+# 5. Restart PgBouncer:
+#    docker-compose restart pgbouncer
+# ============================================================================
+
+# ============================================================================
+# Environment Variable Support
+# ============================================================================
+# This file can be generated from environment variables using a script:
+#
+# #!/bin/bash
+# cat > /etc/pgbouncer/userlist.txt <<EOF
+# "postgres" "${POSTGRES_MD5_HASH}"
+# "app_user" "${APP_USER_MD5_HASH}"
+# "read_user" "${READ_USER_MD5_HASH}"
+# EOF
+# ============================================================================
+
+# For development/testing (REMOVE IN PRODUCTION):
+"postgres" "md5d8578edf8458ce06fbc5bb76a58c5ca4"
+"pgbouncer" "md5e8a48653851e28c69d0506508fb27fc5"

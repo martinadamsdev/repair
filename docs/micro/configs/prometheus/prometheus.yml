@@ -1,0 +1,320 @@
+# ============================================================================
+# Prometheus Configuration - Metrics Collection & Monitoring
+# ============================================================================
+# Purpose: Scrape metrics from all services and trigger alerts
+# Features: Service discovery, retention, remote write
+# ============================================================================
+
+global:
+  # Scrape interval (how often to collect metrics)
+  scrape_interval: 15s
+
+  # Evaluation interval (how often to evaluate rules)
+  evaluation_interval: 15s
+
+  # Scrape timeout
+  scrape_timeout: 10s
+
+  # External labels (added to all metrics)
+  external_labels:
+    cluster: 'repair-production'
+    environment: 'production'
+    region: 'us-east-1'
+
+# ============================================================================
+# Alertmanager Configuration
+# ============================================================================
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+      timeout: 10s
+      api_version: v2
+
+# ============================================================================
+# Rule Files
+# ============================================================================
+rule_files:
+  - '/etc/prometheus/alerts.yml'
+  # - '/etc/prometheus/rules/*.yml'
+
+# ============================================================================
+# Remote Write (for long-term storage)
+# ============================================================================
+# remote_write:
+#   - url: "https://prometheus-remote-write.example.com/api/v1/write"
+#     basic_auth:
+#       username: "prometheus"
+#       password: "${REMOTE_WRITE_PASSWORD}"
+#     queue_config:
+#       capacity: 10000
+#       max_shards: 50
+#       min_shards: 1
+#       max_samples_per_send: 5000
+#       batch_send_deadline: 5s
+#       min_backoff: 30ms
+#       max_backoff: 100ms
+
+# ============================================================================
+# Scrape Configurations
+# ============================================================================
+scrape_configs:
+  # ==========================================================================
+  # Prometheus Self-Monitoring
+  # ==========================================================================
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+
+  # ==========================================================================
+  # PostgreSQL Exporters
+  # ==========================================================================
+  - job_name: 'postgres-primary'
+    static_configs:
+      - targets: ['postgres-exporter-primary:9187']
+        labels:
+          service: 'postgresql'
+          role: 'primary'
+          instance: 'postgres-primary'
+    scrape_interval: 10s
+
+  - job_name: 'postgres-replica-1'
+    static_configs:
+      - targets: ['postgres-exporter-replica-1:9187']
+        labels:
+          service: 'postgresql'
+          role: 'replica'
+          instance: 'postgres-replica-1'
+    scrape_interval: 10s
+
+  - job_name: 'postgres-replica-2'
+    static_configs:
+      - targets: ['postgres-exporter-replica-2:9187']
+        labels:
+          service: 'postgresql'
+          role: 'replica'
+          instance: 'postgres-replica-2'
+    scrape_interval: 10s
+
+  # ==========================================================================
+  # PgBouncer Exporter
+  # ==========================================================================
+  - job_name: 'pgbouncer'
+    static_configs:
+      - targets: ['pgbouncer-exporter:9127']
+        labels:
+          service: 'pgbouncer'
+    scrape_interval: 15s
+
+  # ==========================================================================
+  # Redis Exporters
+  # ==========================================================================
+  - job_name: 'redis-master'
+    static_configs:
+      - targets: ['redis-exporter-master:9121']
+        labels:
+          service: 'redis'
+          role: 'master'
+
+  - job_name: 'redis-replicas'
+    static_configs:
+      - targets:
+          - 'redis-exporter-replica-1:9121'
+          - 'redis-exporter-replica-2:9121'
+        labels:
+          service: 'redis'
+          role: 'replica'
+
+  - job_name: 'redis-sentinel'
+    static_configs:
+      - targets:
+          - 'redis-exporter-sentinel-1:9121'
+          - 'redis-exporter-sentinel-2:9121'
+          - 'redis-exporter-sentinel-3:9121'
+        labels:
+          service: 'redis'
+          role: 'sentinel'
+
+  # ==========================================================================
+  # Node Exporters (Host Metrics)
+  # ==========================================================================
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets:
+          - 'node-exporter-db-1:9100'
+          - 'node-exporter-db-2:9100'
+          - 'node-exporter-db-3:9100'
+          - 'node-exporter-api-1:9100'
+          - 'node-exporter-api-2:9100'
+          - 'node-exporter-api-3:9100'
+        labels:
+          service: 'node'
+    scrape_interval: 30s
+
+  # ==========================================================================
+  # HAProxy Exporter
+  # ==========================================================================
+  - job_name: 'haproxy'
+    static_configs:
+      - targets: ['haproxy:8404']
+        labels:
+          service: 'haproxy'
+    metrics_path: '/metrics'
+
+  # ==========================================================================
+  # Traefik Metrics
+  # ==========================================================================
+  - job_name: 'traefik'
+    static_configs:
+      - targets: ['traefik:8082']
+        labels:
+          service: 'traefik'
+    metrics_path: '/metrics'
+
+  # ==========================================================================
+  # Application Metrics (Elysia/Bun)
+  # ==========================================================================
+  - job_name: 'api-instances'
+    static_configs:
+      - targets:
+          - 'api-1:3000'
+          - 'api-2:3000'
+          - 'api-3:3000'
+        labels:
+          service: 'api'
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # ==========================================================================
+  # cAdvisor (Container Metrics)
+  # ==========================================================================
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  # ==========================================================================
+  # Docker Daemon Metrics
+  # ==========================================================================
+  - job_name: 'docker'
+    static_configs:
+      - targets: ['docker-host:9323']
+        labels:
+          service: 'docker'
+    metrics_path: '/metrics'
+
+  # ==========================================================================
+  # Blackbox Exporter (Endpoint Monitoring)
+  # ==========================================================================
+  - job_name: 'blackbox-http'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - https://api.repair.example.com/health
+          - https://grafana.repair.example.com
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ==========================================================================
+  # Alertmanager
+  # ==========================================================================
+  - job_name: 'alertmanager'
+    static_configs:
+      - targets: ['alertmanager:9093']
+        labels:
+          service: 'alertmanager'
+
+  # ==========================================================================
+  # Grafana
+  # ==========================================================================
+  - job_name: 'grafana'
+    static_configs:
+      - targets: ['grafana:3000']
+        labels:
+          service: 'grafana'
+    metrics_path: '/metrics'
+
+# ============================================================================
+# Storage Configuration
+# ============================================================================
+storage:
+  tsdb:
+    # Data retention period
+    retention.time: 30d
+
+    # Maximum storage size
+    retention.size: 100GB
+
+    # Minimum block duration
+    min-block-duration: 2h
+
+    # Maximum block duration
+    max-block-duration: 36h
+
+    # Compression
+    wal-compression: true
+
+# ============================================================================
+# Query Configuration
+# ============================================================================
+# Maximum number of concurrent queries
+# query.max-concurrency: 20
+
+# Maximum number of samples a single query can load
+# query.max-samples: 50000000
+
+# Maximum query timeout
+# query.timeout: 2m
+
+# ============================================================================
+# Service Discovery (Docker Swarm/Kubernetes)
+# ============================================================================
+# For Docker Swarm:
+# - job_name: 'docker-swarm'
+#   dockerswarm_sd_configs:
+#     - host: unix:///var/run/docker.sock
+#       role: tasks
+#   relabel_configs:
+#     - source_labels: [__meta_dockerswarm_service_label_prometheus_job]
+#       target_label: job
+
+# For Kubernetes:
+# - job_name: 'kubernetes-pods'
+#   kubernetes_sd_configs:
+#     - role: pod
+#   relabel_configs:
+#     - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+#       action: keep
+#       regex: true
+#     - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+#       action: replace
+#       target_label: __metrics_path__
+#       regex: (.+)
+#     - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+#       action: replace
+#       regex: ([^:]+)(?::\d+)?;(\d+)
+#       replacement: $1:$2
+#       target_label: __address__
+
+# ============================================================================
+# Usage
+# ============================================================================
+# Query examples:
+#   - CPU usage: rate(node_cpu_seconds_total{mode="idle"}[5m])
+#   - Disk I/O: rate(node_disk_read_bytes_total[5m])
+#   - PostgreSQL connections: pg_stat_database_numbackends
+#   - HTTP request rate: rate(http_requests_total[5m])
+# ============================================================================

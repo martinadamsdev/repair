@@ -1,0 +1,63 @@
+# ============================================================================
+# Grafana Dashboard Provisioning Configuration
+# ============================================================================
+# Purpose: Auto-load dashboards from JSON files
+# ============================================================================
+
+apiVersion: 1
+
+providers:
+  # PostgreSQL dashboards
+  - name: 'PostgreSQL'
+    orgId: 1
+    folder: 'PostgreSQL'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: true
+
+  # System dashboards
+  - name: 'System'
+    orgId: 1
+    folder: 'System'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/system
+
+  # Application dashboards
+  - name: 'Application'
+    orgId: 1
+    folder: 'Application'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/application
+
+  # Default/General dashboards
+  - name: 'General'
+    orgId: 1
+    folder: ''
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/general
+
+# ============================================================================
+# Dashboard Organization
+# ============================================================================
+# Place dashboard JSON files in:
+#   /etc/grafana/provisioning/dashboards/postgres.json    -> PostgreSQL folder
+#   /etc/grafana/provisioning/dashboards/system/*.json    -> System folder
+#   /etc/grafana/provisioning/dashboards/application/*.json -> Application folder
+#   /etc/grafana/provisioning/dashboards/general/*.json   -> General folder
+# ============================================================================

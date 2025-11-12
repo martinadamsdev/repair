@@ -1,0 +1,186 @@
+# =============================================
+# Patroni Configuration - Primary Node
+# =============================================
+scope: repair-cluster
+namespace: /service/
+name: postgres-primary
+
+# =============================================
+# REST API Configuration
+# =============================================
+restapi:
+  listen: 0.0.0.0:8008
+  connect_address: postgres-primary:8008
+  # Authentication (optional)
+  # authentication:
+  #   username: admin
+  #   password: changeme
+
+# =============================================
+# etcd Configuration (DCS)
+# =============================================
+etcd3:
+  hosts:
+    - etcd1:2379
+    - etcd2:2379
+    - etcd3:2379
+  protocol: http
+
+# =============================================
+# Bootstrap Configuration
+# =============================================
+bootstrap:
+  # Initialize a new cluster
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 30
+    maximum_lag_on_failover: 1048576  # 1MB
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        # Connection settings
+        max_connections: 200
+        superuser_reserved_connections: 5
+
+        # Memory settings
+        shared_buffers: 256MB
+        effective_cache_size: 1GB
+        maintenance_work_mem: 128MB
+        work_mem: 10MB
+
+        # WAL settings
+        wal_level: replica
+        wal_log_hints: on
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_keep_size: 1GB
+        hot_standby: on
+
+        # Checkpoint settings
+        checkpoint_timeout: 15min
+        checkpoint_completion_target: 0.9
+        max_wal_size: 2GB
+        min_wal_size: 1GB
+
+        # Archive settings
+        archive_mode: on
+        archive_command: 'wal-g wal-push %p'
+        archive_timeout: 300
+        restore_command: 'wal-g wal-fetch %f %p'
+
+        # Query tuning
+        random_page_cost: 1.1
+        effective_io_concurrency: 200
+
+        # Logging
+        log_destination: stderr
+        logging_collector: on
+        log_directory: /var/lib/postgresql/data/log
+        log_filename: postgresql-%Y-%m-%d_%H%M%S.log
+        log_rotation_age: 1d
+        log_rotation_size: 100MB
+        log_line_prefix: '%t [%p]: [%l-1] user=%u,db=%d,app=%a,client=%h '
+        log_checkpoints: on
+        log_connections: on
+        log_disconnections: on
+        log_lock_waits: on
+        log_temp_files: 0
+        log_autovacuum_min_duration: 0
+        log_error_verbosity: default
+
+        # Performance
+        shared_preload_libraries: pg_stat_statements
+
+        # Locale
+        lc_messages: 'en_US.UTF-8'
+        lc_monetary: 'en_US.UTF-8'
+        lc_numeric: 'en_US.UTF-8'
+        lc_time: 'en_US.UTF-8'
+
+        # Timezone
+        timezone: 'Asia/Shanghai'
+
+  # Initialize database
+  initdb:
+    - encoding: UTF8
+    - locale: en_US.UTF-8
+    - data-checksums
+
+  # Create users
+  pg_hba:
+    - local   all             all                                     trust
+    - host    all             all             127.0.0.1/32            scram-sha-256
+    - host    all             all             ::1/128                 scram-sha-256
+    - hostssl all             all             0.0.0.0/0               scram-sha-256
+    - hostssl replication     replicator      0.0.0.0/0               scram-sha-256
+    - host    all             all             172.20.0.0/16           scram-sha-256
+    - host    all             all             172.21.0.0/16           scram-sha-256
+    - host    replication     replicator      172.21.0.0/16           scram-sha-256
+
+  # Post-init scripts
+  post_bootstrap: /scripts/post_bootstrap.sh
+
+# =============================================
+# PostgreSQL Configuration
+# =============================================
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: postgres-primary:5432
+  data_dir: /var/lib/postgresql/data
+  bin_dir: /usr/local/bin
+  pgpass: /tmp/pgpass
+
+  # Authentication
+  authentication:
+    replication:
+      username: replicator
+      password: replicator123
+    superuser:
+      username: postgres
+      password: postgres
+    rewind:
+      username: postgres
+      password: postgres
+
+  # Callbacks (hooks)
+  callbacks:
+    on_start: /scripts/on_start.sh
+    on_stop: /scripts/on_stop.sh
+    on_restart: /scripts/on_restart.sh
+    on_role_change: /scripts/on_role_change.sh
+
+  # Create replication slots
+  create_replica_methods:
+    - basebackup
+  basebackup:
+    - checkpoint: fast
+    - max-rate: 100M
+    - verbose
+    - progress
+
+  # pg_rewind support
+  use_pg_rewind: true
+  remove_data_directory_on_rewind_failure: true
+
+  # Parameters (override bootstrap parameters)
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+
+# =============================================
+# Tags (for routing)
+# =============================================
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: true
+  nosync: false
+
+# =============================================
+# Watchdog (optional, for split-brain prevention)
+# =============================================
+# watchdog:
+#   mode: required
+#   device: /dev/watchdog
+#   safety_margin: 5

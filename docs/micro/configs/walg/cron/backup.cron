@@ -1,0 +1,34 @@
+# ============================================================================
+# WAL-G Backup Cron Schedule
+# ============================================================================
+# Purpose: Automated PostgreSQL backups using WAL-G
+# Format: minute hour day month weekday command
+# ============================================================================
+
+# Full backup every day at 2 AM
+0 2 * * * /usr/local/bin/backup.sh >> /var/log/wal-g/backup.log 2>&1
+
+# Alternative schedules (comment/uncomment as needed):
+
+# Full backup twice daily (2 AM and 2 PM)
+# 0 2,14 * * * /usr/local/bin/backup.sh >> /var/log/wal-g/backup.log 2>&1
+
+# Full backup every Sunday at 3 AM
+# 0 3 * * 0 /usr/local/bin/backup.sh >> /var/log/wal-g/backup.log 2>&1
+
+# Incremental backup every 6 hours
+# 0 */6 * * * /usr/local/bin/backup.sh --delta >> /var/log/wal-g/backup.log 2>&1
+
+# Clean old backups weekly (keep last 30 days)
+0 4 * * 0 wal-g delete retain FULL 30 --confirm >> /var/log/wal-g/cleanup.log 2>&1
+
+# Verify backups daily at 5 AM
+0 5 * * * wal-g backup-list >> /var/log/wal-g/verify.log 2>&1
+
+# ============================================================================
+# Notes:
+# - Ensure PostgreSQL is running when backups execute
+# - Monitor /var/log/wal-g/backup.log for errors
+# - Adjust retention policy based on storage capacity
+# - Test restore procedure regularly
+# ============================================================================

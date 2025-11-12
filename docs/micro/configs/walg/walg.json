@@ -1,0 +1,37 @@
+{
+  "WALG_COMMENT": "WAL-G Configuration for PostgreSQL Backup & Recovery",
+
+  "WALG_S3_PREFIX": "s3://repair-postgres-backups/wal-g",
+  "AWS_REGION": "us-east-1",
+  "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
+  "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+  "AWS_ENDPOINT": "${AWS_ENDPOINT}",
+  "AWS_S3_FORCE_PATH_STYLE": "true",
+
+  "WALG_COMPRESSION_METHOD": "brotli",
+  "WALG_DELTA_MAX_STEPS": "7",
+  "WALG_UPLOAD_CONCURRENCY": "8",
+  "WALG_DOWNLOAD_CONCURRENCY": "8",
+  "WALG_UPLOAD_DISK_CONCURRENCY": "2",
+
+  "WALG_TAR_SIZE_THRESHOLD": "1073741823",
+  "WALG_PREVENT_WAL_OVERWRITE": "true",
+  "WALG_LIBSODIUM_KEY": "${WALG_ENCRYPTION_KEY}",
+
+  "WALG_LOG_LEVEL": "INFO",
+
+  "PGHOST": "localhost",
+  "PGPORT": "5432",
+  "PGUSER": "postgres",
+  "PGDATABASE": "postgres",
+
+  "WALG_PG_WAL_SIZE": "16777216",
+
+  "TOTAL_BG_UPLOADED_LIMIT": "32",
+
+  "USE_RATE_LIMIT": "false",
+
+  "WALG_DISK_RATE_LIMIT": "104857600",
+
+  "WALG_NETWORK_RATE_LIMIT": "104857600"
+}

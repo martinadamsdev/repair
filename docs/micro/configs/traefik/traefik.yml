@@ -1,0 +1,234 @@
+# ============================================================================
+# Traefik Static Configuration - API Gateway & Reverse Proxy
+# ============================================================================
+# Purpose: Modern cloud-native edge router with automatic service discovery
+# Features: Auto SSL, load balancing, metrics, Docker integration
+# ============================================================================
+
+# ============================================================================
+# Global Configuration
+# ============================================================================
+global:
+  checkNewVersion: true
+  sendAnonymousUsage: false
+
+# ============================================================================
+# Entry Points (Ports)
+# ============================================================================
+entryPoints:
+  # HTTP (redirect to HTTPS in production)
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+    # Forwarded headers (for proxy chains)
+    forwardedHeaders:
+      trustedIPs:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+
+  # HTTPS
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: repair.example.com
+            sans:
+              - "*.repair.example.com"
+    # HTTP/2 enabled by default
+    http2:
+      maxConcurrentStreams: 250
+
+  # Metrics endpoint
+  metrics:
+    address: ":8082"
+
+  # Traefik dashboard
+  dashboard:
+    address: ":8080"
+
+  # PostgreSQL proxy (TCP)
+  postgres:
+    address: ":5432"
+
+  # Redis proxy (TCP)
+  redis:
+    address: ":6379"
+
+# ============================================================================
+# API & Dashboard
+# ============================================================================
+api:
+  dashboard: true
+  insecure: false  # Set to true for development only
+  debug: false
+
+# ============================================================================
+# Providers
+# ============================================================================
+providers:
+  # Docker provider (automatic service discovery)
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false  # Require explicit labels
+    network: "repair_network"
+    watch: true
+    constraints: "Label(`traefik.enable`, `true`)"
+    defaultRule: "Host(`{{ normalize .Name }}.repair.local`)"
+
+  # File provider (for dynamic configuration)
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+# ============================================================================
+# Certificate Resolvers (ACME/Let's Encrypt)
+# ============================================================================
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: admin@repair.example.com
+      storage: /letsencrypt/acme.json
+      # Use staging server for testing
+      # caServer: "https://acme-staging-v02.api.letsencrypt.org/directory"
+
+      # HTTP challenge (for single domain)
+      httpChallenge:
+        entryPoint: web
+
+      # DNS challenge (for wildcard certs)
+      # dnsChallenge:
+      #   provider: cloudflare
+      #   delayBeforeCheck: 0
+      #   resolvers:
+      #     - "1.1.1.1:53"
+      #     - "8.8.8.8:53"
+
+# ============================================================================
+# Logging
+# ============================================================================
+log:
+  level: INFO  # DEBUG, INFO, WARN, ERROR, FATAL, PANIC
+  format: json
+  filePath: /var/log/traefik/traefik.log
+  maxSize: 100  # MB
+  maxBackups: 3
+  maxAge: 28    # days
+  compress: true
+
+# Access logs
+accessLog:
+  filePath: /var/log/traefik/access.log
+  format: json
+  bufferingSize: 100
+  filters:
+    statusCodes:
+      - "400-599"  # Only log errors
+    retryAttempts: true
+    minDuration: "10ms"
+  fields:
+    defaultMode: keep
+    names:
+      ClientUsername: drop
+    headers:
+      defaultMode: keep
+      names:
+        User-Agent: keep
+        Authorization: drop
+        Cookie: drop
+
+# ============================================================================
+# Metrics (Prometheus)
+# ============================================================================
+metrics:
+  prometheus:
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
+    entryPoint: metrics
+    buckets:
+      - 0.1
+      - 0.3
+      - 1.2
+      - 5.0
+    manualRouting: false
+
+# ============================================================================
+# Tracing (Optional - Jaeger/Zipkin)
+# ============================================================================
+# tracing:
+#   serviceName: traefik
+#   jaeger:
+#     samplingServerURL: http://jaeger:5778/sampling
+#     localAgentHostPort: jaeger:6831
+#     gen128Bit: true
+#     propagation: jaeger
+#     traceContextHeaderName: uber-trace-id
+
+# ============================================================================
+# Pilot (Traefik Cloud - Optional)
+# ============================================================================
+# pilot:
+#   token: "your-pilot-token"
+#   dashboard: false
+
+# ============================================================================
+# Global HTTP Options
+# ============================================================================
+# serversTransport:
+#   insecureSkipVerify: false
+#   rootCAs:
+#     - /etc/ssl/certs/ca-certificates.crt
+#   maxIdleConnsPerHost: 200
+#   forwardingTimeouts:
+#     dialTimeout: 30s
+#     responseHeaderTimeout: 0s
+#     idleConnTimeout: 90s
+
+# ============================================================================
+# Experimental Features
+# ============================================================================
+experimental:
+  plugins:
+    # Example plugin configuration
+    # pluginName:
+    #   moduleName: github.com/user/plugin
+    #   version: v1.0.0
+
+  # HTTP/3 support (QUIC)
+  http3: false
+
+  # Local plugins
+  localPlugins: {}
+
+# ============================================================================
+# Host Resolver
+# ============================================================================
+hostResolver:
+  cnameFlattening: true
+  resolvConfig: /etc/resolv.conf
+  resolvDepth: 5
+
+# ============================================================================
+# Usage with Docker Labels
+# ============================================================================
+# Example Docker service labels:
+#
+# services:
+#   api:
+#     labels:
+#       - "traefik.enable=true"
+#       - "traefik.http.routers.api.rule=Host(`api.repair.example.com`)"
+#       - "traefik.http.routers.api.entrypoints=websecure"
+#       - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+#       - "traefik.http.services.api.loadbalancer.server.port=3000"
+#       - "traefik.http.middlewares.api-ratelimit.ratelimit.average=100"
+#       - "traefik.http.routers.api.middlewares=api-ratelimit"
+# ============================================================================
