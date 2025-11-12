@@ -7,7 +7,7 @@
 - 🚀 **Elysia** - 超快的 Bun 原生 Web 框架
 - 🔐 **Better Auth** - 完整的认证解决方案
 - 🗄️ **Drizzle ORM** - 类型安全的 TypeScript ORM
-- 🐘 **PostgreSQL 17** - 最新版关系型数据库
+- 🐘 **PostgreSQL 18** - 最新版关系型数据库
 - 📚 **Scalar UI** - 现代化 API 文档界面
 - 🐳 **Podman Compose** - 一键启动数据库
 - 🎨 **模块化架构** - 清晰的代码组织
@@ -21,7 +21,7 @@
 | 框架 | Elysia | latest |
 | 认证 | Better Auth | ^1.3.34 |
 | ORM | Drizzle ORM | ^0.44.7 |
-| 数据库 | PostgreSQL | 17-alpine |
+| 数据库 | PostgreSQL | 18-alpine |
 | API 文档 | @elysiajs/openapi | ^1.4.11 |
 
 ## 📦 项目结构
@@ -63,7 +63,7 @@ repair/
 
 ### 前置要求
 - [Bun](https://bun.sh) >= 1.0
-- [Podman](https://podman.io/) (推荐) 或 PostgreSQL 17
+- [Podman](https://podman.io/) (推荐) 或 PostgreSQL 18
   - Mac M1/M2: 参考 [PODMAN.md](./docs/PODMAN.md) 完整安装指南
   - 快速安装: [Podman v5.6.2](https://github.com/containers/podman/releases/download/v5.6.2/podman-installer-macos-universal.pkg)
 
