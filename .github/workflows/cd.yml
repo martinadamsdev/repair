@@ -1,0 +1,42 @@
+name: CD - Continuous Deployment
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+
+      - name: Setup NX SHAs
+        uses: nrwl/nx-set-shas@v4
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build affected
+        run: npx nx affected --target=build --parallel=3 --configuration=production
+
+      - name: Build Docker images
+        run: npx nx affected --target=docker-build --parallel=3
+
+      - name: Deploy to servers
+        run: |
+          # SSH deploy script
+          ./tools/scripts/deploy.sh
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_1: ${{ secrets.SERVER_1_HOST }}
+          SERVER_2: ${{ secrets.SERVER_2_HOST }}
+          SERVER_3: ${{ secrets.SERVER_3_HOST }}

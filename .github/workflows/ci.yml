@@ -1,0 +1,42 @@
+name: CI - Continuous Integration
+
+on:
+  push:
+    branches: [main, develop, feature/*]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  main:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for NX affected
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Setup NX SHAs
+        uses: nrwl/nx-set-shas@v4
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Lint affected
+        run: npx nx affected --target=lint --parallel=3
+
+      - name: Test affected
+        run: npx nx affected --target=test --parallel=3 --coverage
+
+      - name: Build affected
+        run: npx nx affected --target=build --parallel=3
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage/*/lcov.info
