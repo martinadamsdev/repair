@@ -1,0 +1,90 @@
+{
+  "root": true,
+  "ignorePatterns": ["**/*"],
+  "plugins": ["@nx"],
+  "overrides": [
+    {
+      "files": ["*.ts", "*.tsx", "*.js", "*.jsx"],
+      "rules": {
+        "@nx/enforce-module-boundaries": [
+          "error",
+          {
+            "enforceBuildableLibDependency": true,
+            "allow": [],
+            "depConstraints": [
+              {
+                "sourceTag": "type:service",
+                "onlyDependOnLibsWithTags": ["type:library", "scope:shared"]
+              },
+              {
+                "sourceTag": "type:library",
+                "onlyDependOnLibsWithTags": ["type:library", "scope:shared"]
+              },
+              {
+                "sourceTag": "scope:auth",
+                "onlyDependOnLibsWithTags": [
+                  "scope:auth",
+                  "scope:shared",
+                  "scope:infrastructure"
+                ]
+              },
+              {
+                "sourceTag": "scope:user",
+                "onlyDependOnLibsWithTags": [
+                  "scope:user",
+                  "scope:shared",
+                  "scope:infrastructure"
+                ]
+              },
+              {
+                "sourceTag": "scope:order",
+                "onlyDependOnLibsWithTags": [
+                  "scope:order",
+                  "scope:shared",
+                  "scope:infrastructure"
+                ]
+              },
+              {
+                "sourceTag": "scope:payment",
+                "onlyDependOnLibsWithTags": [
+                  "scope:payment",
+                  "scope:shared",
+                  "scope:infrastructure"
+                ]
+              },
+              {
+                "sourceTag": "scope:message",
+                "onlyDependOnLibsWithTags": [
+                  "scope:message",
+                  "scope:shared",
+                  "scope:infrastructure"
+                ]
+              },
+              {
+                "sourceTag": "scope:shared",
+                "onlyDependOnLibsWithTags": ["scope:shared"]
+              },
+              {
+                "sourceTag": "scope:infrastructure",
+                "onlyDependOnLibsWithTags": ["scope:infrastructure", "scope:shared"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["*.ts", "*.tsx"],
+      "extends": ["plugin:@nx/typescript"],
+      "parserOptions": {
+        "project": "./tsconfig.base.json"
+      },
+      "rules": {}
+    },
+    {
+      "files": ["*.js", "*.jsx"],
+      "extends": ["plugin:@nx/javascript"],
+      "rules": {}
+    }
+  ]
+}
